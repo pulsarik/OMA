@@ -5,6 +5,7 @@ import { APP_SHELL_STYLES } from '../pages/appStyles';
 import { RulesNav, RulesPractice } from './RulesPractice';
 import { VisualRules } from './VisualRules';
 import { RULES_VISUAL_STYLES } from './rulesVisualStyles';
+import { StartingHandsGuide } from './StartingHandsGuide';
 
 export const PUBLIC_STYLES = `
  .seo-shell { min-height:100vh; background:radial-gradient(circle at 50% 0%,#147a58,#064630 48%,#022c20); color:#17211b; font-family:Inter,ui-sans-serif,system-ui,sans-serif; padding:clamp(14px,4vw,38px); }
@@ -38,8 +39,8 @@ export const PUBLIC_STYLES = `
 
 export function LearnLinks({ language }: { language: Language }) {
   const labels = language === 'ru'
-    ? ['Правила', 'Омаха и Холдем', 'Начало игры', 'Повтор раздач', 'Статистика', 'Подсказки']
-    : ['Omaha hand rankings & rules', "Omaha vs Hold’em", 'Getting started', 'Hand replay', 'Statistics', 'Poker hints'];
+    ? ['Правила', 'Стартовые руки', 'Омаха и Холдем', 'Начало игры', 'Повтор раздач', 'Статистика', 'Подсказки']
+    : ['Omaha hand rankings & rules', 'Best starting hands', "Omaha vs Hold’em", 'Getting started', 'Hand replay', 'Statistics', 'Poker hints'];
   return <section className="seo-card" aria-labelledby="learn-title">
     <h2 id="learn-title" style={{ marginTop: 0 }}>{language === 'ru' ? 'Правила и обучение' : 'Rules and learning'}</h2>
     <nav className="seo-links" aria-label={language === 'ru' ? 'Учебные страницы' : 'Omaha Hi-Lo guides'}>
@@ -53,6 +54,7 @@ export function LearnLinks({ language }: { language: Language }) {
 export function GuideArticle({ guide, language }: { guide: Guide; language: Language }) {
   const content = guide[language];
   const isRules = guide.slug === 'rules';
+  const isStartingHands = guide.slug === 'starting-hands';
   return <article className={`seo-card${isRules ? ' rules-guide' : ''}`}>
     {isRules && <style dangerouslySetInnerHTML={{ __html: RULES_VISUAL_STYLES }} />}
     <nav aria-label={language === 'ru' ? 'Навигационная цепочка' : 'Breadcrumb'}>
@@ -68,7 +70,7 @@ export function GuideArticle({ guide, language }: { guide: Guide; language: Lang
         {content.sections.map(([heading, body], index) => <section id={`rule-${index + 1}`} key={heading}><details><summary>{heading}</summary><p>{body}</p></details></section>)}
       </div>
       <RulesPractice language={language} />
-    </> : content.sections.map(([heading, body], index) => <section id={`rule-${index + 1}`} key={heading}><h2>{heading}</h2><p>{body}</p></section>)}
+    </> : <>{isStartingHands && <StartingHandsGuide language={language} />}{content.sections.map(([heading, body], index) => <section id={`rule-${index + 1}`} key={heading}><h2>{heading}</h2><p>{body}</p></section>)}</>}
   </article>;
 }
 

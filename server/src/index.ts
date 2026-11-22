@@ -244,7 +244,7 @@ function requireNewDealAccess(ws: WebSocket, hand: any, message: any) {
   }
 }
 
-app.get(/^\/ru\/(rules|omaha-vs-holdem|how-to-play|hand-replay|statistics|poker-hints)(?:\/index\.html)?\/?$/, (req, res) => {
+app.get(/^\/ru\/(rules|starting-hands|omaha-vs-holdem|how-to-play|hand-replay|statistics|poker-hints)(?:\/index\.html)?\/?$/, (req, res) => {
   res.redirect(302, req.url.replace('/ru/', '/'));
 });
 
@@ -253,7 +253,7 @@ if (staticDir) {
   app.get('/index.html', (req, res) => {
     res.redirect(301, '/' + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''));
   });
-  app.get(/^\/(?:ru\/)?(?:ai|rules|omaha-vs-holdem|how-to-play|hand-replay|statistics|poker-hints)(?:\/index\.html)?\/?$/, (req, res) => {
+  app.get(/^\/(?:ru\/)?(?:ai|rules|starting-hands|omaha-vs-holdem|how-to-play|hand-replay|statistics|poker-hints)(?:\/index\.html)?\/?$/, (req, res) => {
     const canonicalPath = req.path.replace(/(?:\/index\.html)?\/?$/, '');
     if (req.path !== canonicalPath) {
       res.redirect(301, canonicalPath + (req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''));

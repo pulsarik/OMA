@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-const slugs = ['rules', 'omaha-vs-holdem', 'how-to-play', 'hand-replay', 'statistics', 'poker-hints'];
+const slugs = ['rules', 'starting-hands', 'omaha-vs-holdem', 'how-to-play', 'hand-replay', 'statistics', 'poker-hints'];
 const origin = 'https://omahahilopoker.com';
 const previewPath = '/images/omaha-hi-lo-game.jpg';
 
@@ -211,6 +211,25 @@ test('public content and metadata are available without JavaScript', async ({ br
   await context.close();
 });
 
+for (const javaScriptEnabled of [false, true]) {
+  test(`starting-hands guide exposes useful PLO8 examples with JavaScript ${javaScriptEnabled}`, async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled, viewport: { width: 360, height: 844 } });
+    const page = await context.newPage();
+    const response = await page.goto('http://localhost:4000/starting-hands');
+    expect(response?.status()).toBe(200);
+    await expect(page).toHaveTitle(/Best Omaha Hi-Lo Starting Hands.*PLO8/);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Best Omaha Hi-Lo Starting Hands');
+    await expect(page.locator('.starting-hands-checklist li')).toHaveCount(5);
+    await expect(page.locator('.starting-hand-group')).toHaveCount(3);
+    await expect(page.locator('.starting-hand-example')).toHaveCount(9);
+    await expect(page.locator('.starting-hand-group--premium')).toContainText('A♠ A♥ 2♠ 3♥');
+    await expect(page.locator('.starting-hand-group--avoid')).toContainText('Naked A-2');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${origin}/starting-hands`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await context.close();
+  });
+}
+
 test('sitemap, robots, redirects and private/error routing use correct responses', async ({ request }) => {
   const robots = await request.get('/robots.txt');
   expect(robots.status()).toBe(200);
@@ -220,7 +239,7 @@ test('sitemap, robots, redirects and private/error routing use correct responses
   expect(sitemap.status()).toBe(200);
   expect(sitemap.headers()['content-type']).toContain('xml');
   const xml = await sitemap.text();
-  expect(xml.match(/<loc>/g)).toHaveLength(9);
+  expect(xml.match(/<loc>/g)).toHaveLength(10);
   expect(xml).not.toMatch(/player|lobby|debug|admin/);
   for (const match of xml.matchAll(/<loc>(.*?)<\/loc>/g)) {
     expect((await request.get(match[1].replace(origin, ''))).status()).toBe(200);
