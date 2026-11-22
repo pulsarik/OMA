@@ -136,6 +136,23 @@ test('analytics pauses after 30 seconds and resumes on later activity', async ()
   });
 });
 
+test('analytics stats revision advances when its source data changes', async () => {
+  const store = new HandStore(':memory:');
+  const visit = { partyId: 'party', handId: 'hand', playerId: 'player' };
+  const initialRevision = store.getAnalyticsStatsRevision();
+
+  await store.recordAnalyticsVisit(visit, 1_000);
+  expect(store.getAnalyticsStatsRevision()).toBe(initialRevision + 1);
+  await store.recordAnalyticsActivity('party', 1_000);
+  expect(store.getAnalyticsStatsRevision()).toBe(initialRevision + 1);
+
+  const hand = { ...dealHand(2), id: 'hand', partyId: 'party', created: 1_000 };
+  await store.saveHand(hand);
+  expect(store.getAnalyticsStatsRevision()).toBe(initialRevision + 2);
+  await store.updateHand({ ...hand, stage: 'showdown' });
+  expect(store.getAnalyticsStatsRevision()).toBe(initialRevision + 3);
+});
+
 test('analytics aggregates the hand archive without parsing every hand in Node', async () => {
   const store = new HandStore(':memory:');
   await store.saveHand({

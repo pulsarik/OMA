@@ -21,6 +21,7 @@ test('admin shows country and source without exposing the cookie column', async 
     ],
   } }));
   await page.goto('/admin.html');
+  await page.getByRole('button', { name: 'Открыть / обновить' }).click();
   const table = page.locator('#accesses');
   await expect(table.getByRole('columnheader', { name: 'Страна / Country' })).toBeVisible();
   await expect(table.getByRole('columnheader', { name: 'Источник / Source' })).toBeVisible();

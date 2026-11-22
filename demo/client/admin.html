@@ -109,7 +109,7 @@
     <div class="heading">
       <div>
         <h1>Общая статистика игр</h1>
-        <p id="updated" class="muted">Загрузка…</p>
+        <p id="updated" class="muted">Нажмите «Открыть / обновить», чтобы загрузить статистику.</p>
       </div>
       <div class="admin-auth">
         <input id="admin-token" type="password" autocomplete="current-password" placeholder="ADMIN_API_TOKEN" aria-label="ADMIN_API_TOKEN">
@@ -270,9 +270,6 @@
         `),
       );
     }
-
-    loadStats().catch(showError);
-    window.setInterval(() => loadStats().catch(showError), 15_000);
 
     function showError(error) {
       document.getElementById('updated').textContent = 'Не удалось загрузить статистику.';

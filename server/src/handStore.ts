@@ -11,7 +11,16 @@ export default class HandStore {
   private initializing?: Promise<void>;
   private saveQueue: Promise<void> = Promise.resolve();
   private forkQueue: Promise<void> = Promise.resolve();
+  private analyticsStatsRevision = 0;
   constructor(public filename: string) {}
+
+  getAnalyticsStatsRevision() {
+    return this.analyticsStatsRevision;
+  }
+
+  private markAnalyticsStatsChanged() {
+    this.analyticsStatsRevision += 1;
+  }
 
   async init() {
     if (this.initializing) return this.initializing;
@@ -310,6 +319,7 @@ export default class HandStore {
           last_activity = MAX(last_activity, excluded.last_activity)
       `, hand.partyId ?? id, created, created);
       if (hand.stage === 'showdown') await this.refreshPartyArchive(hand.partyId ?? id);
+      this.markAnalyticsStatsChanged();
       return id;
     } finally {
       releaseSave();
@@ -345,6 +355,7 @@ export default class HandStore {
       }
     }
     if (hand.stage === 'showdown') await this.refreshPartyArchive(hand.partyId ?? hand.id);
+    this.markAnalyticsStatsChanged();
   }
 
   async shareHand(hand: DealtHand, heroId: string) {
@@ -815,6 +826,7 @@ export default class HandStore {
       throw error;
     }
 
+    if (deletedPartyIds.length) this.markAnalyticsStatsChanged();
     return { partyIds: deletedPartyIds, handIds: deletedHandIds };
   }
 
@@ -875,6 +887,7 @@ export default class HandStore {
     visit.playerName ?? null,
     visit.country ?? null,
     visit.source ?? null);
+    this.markAnalyticsStatsChanged();
     return result.lastID as number;
   }
 

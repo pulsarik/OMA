@@ -1814,26 +1814,47 @@ app.get('/admin/hands', requireAdmin, async (req, res) => {
 
   res.json({ hands, total, limit, offset });
 });
-const ADMIN_STATS_CACHE_TTL_MS = 30_000;
+const ADMIN_STATS_CACHE_TTL_MS = 60_000;
 let adminStatsCache: {
   expiresAt: number;
+  revision: number;
   value: Awaited<ReturnType<typeof store.getAnalyticsStats>>;
 } | undefined;
-let adminStatsInFlight: ReturnType<typeof store.getAnalyticsStats> | undefined;
+let adminStatsInFlight: {
+  revision: number;
+  request: ReturnType<typeof store.getAnalyticsStats>;
+} | undefined;
 app.get('/admin/stats', requireAdmin, async (_req, res) => {
-  if (adminStatsCache && adminStatsCache.expiresAt > Date.now()) {
+  const revision = store.getAnalyticsStatsRevision();
+  if (adminStatsCache
+    && adminStatsCache.expiresAt > Date.now()
+    && adminStatsCache.revision === revision) {
     res.json(adminStatsCache.value);
     return;
   }
 
-  const request = adminStatsInFlight ?? store.getAnalyticsStats();
-  adminStatsInFlight = request;
+  let inFlight = adminStatsInFlight;
+  if (!inFlight || inFlight.revision !== revision) {
+    inFlight = { revision, request: store.getAnalyticsStats() };
+    adminStatsInFlight = inFlight;
+  }
+  const startedAt = Date.now();
   try {
-    const stats = await request;
-    adminStatsCache = { expiresAt: Date.now() + ADMIN_STATS_CACHE_TTL_MS, value: stats };
+    const stats = await inFlight.request;
+    if (store.getAnalyticsStatsRevision() === inFlight.revision) {
+      adminStatsCache = {
+        expiresAt: Date.now() + ADMIN_STATS_CACHE_TTL_MS,
+        revision: inFlight.revision,
+        value: stats,
+      };
+    }
+    console.info('Admin stats generated', { durationMs: Date.now() - startedAt });
     res.json(stats);
+  } catch (error) {
+    console.error('Admin stats generation failed', error);
+    res.status(500).json({ error: 'Failed to generate admin statistics' });
   } finally {
-    if (adminStatsInFlight === request) adminStatsInFlight = undefined;
+    if (adminStatsInFlight === inFlight) adminStatsInFlight = undefined;
   }
 });
 app.get('/admin/hands/:id', requireAdmin, async (req, res) => {
