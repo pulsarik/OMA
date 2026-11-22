@@ -11,6 +11,7 @@ export default class HandStore {
   private initializing?: Promise<void>;
   private saveQueue: Promise<void> = Promise.resolve();
   private forkQueue: Promise<void> = Promise.resolve();
+  private analyticsQueue: Promise<void> = Promise.resolve();
   private analyticsStatsRevision = 0;
   constructor(public filename: string) {}
 
@@ -196,6 +197,68 @@ export default class HandStore {
     }
     await this.db.run('CREATE INDEX IF NOT EXISTS analytics_visits_party ON analytics_visits(party_id)');
     await this.db.run('CREATE INDEX IF NOT EXISTS analytics_visits_created ON analytics_visits(created DESC)');
+    await this.db.exec(`
+      CREATE TABLE IF NOT EXISTS analytics_access_rollups (
+        access_key TEXT PRIMARY KEY,
+        first_seen INTEGER NOT NULL,
+        last_seen INTEGER NOT NULL,
+        visit_days INTEGER NOT NULL DEFAULT 0,
+        metadata_json TEXT NOT NULL,
+        versions_json TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS analytics_access_days (
+        access_key TEXT NOT NULL,
+        day TEXT NOT NULL,
+        PRIMARY KEY(access_key, day)
+      );
+      CREATE INDEX IF NOT EXISTS analytics_access_latest
+        ON analytics_access_rollups(last_seen DESC);
+      CREATE TABLE IF NOT EXISTS analytics_access_parties (
+        access_key TEXT NOT NULL,
+        party_id TEXT NOT NULL,
+        player_id TEXT NOT NULL,
+        last_seen INTEGER NOT NULL,
+        visit_id INTEGER NOT NULL,
+        PRIMARY KEY(access_key, party_id)
+      );
+      CREATE TABLE IF NOT EXISTS analytics_device_counts (
+        device_type TEXT NOT NULL,
+        platform TEXT NOT NULL,
+        visits INTEGER NOT NULL,
+        PRIMARY KEY(device_type, platform)
+      );
+      CREATE TABLE IF NOT EXISTS analytics_ip_addresses (ip TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS analytics_hand_summaries (
+        id TEXT PRIMARY KEY,
+        party_id TEXT NOT NULL,
+        created INTEGER NOT NULL,
+        hand_number INTEGER NOT NULL,
+        stage TEXT,
+        party_finished_early INTEGER NOT NULL,
+        players_json TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS analytics_hand_summaries_party
+        ON analytics_hand_summaries(party_id, hand_number DESC, created);
+      CREATE TABLE IF NOT EXISTS analytics_party_stats (
+        party_id TEXT PRIMARY KEY,
+        deals INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS analytics_party_player_stats (
+        party_id TEXT NOT NULL,
+        player_id TEXT NOT NULL,
+        deals_played INTEGER NOT NULL,
+        games_played INTEGER NOT NULL,
+        wins INTEGER NOT NULL,
+        PRIMARY KEY(party_id, player_id)
+      );
+      CREATE TABLE IF NOT EXISTS analytics_aggregate_meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS analytics_activity_last_seen
+        ON analytics_activity(last_activity);
+    `);
+    await this.initializeAnalyticsAggregates(this.db);
     await this.db.run(`
       CREATE TABLE IF NOT EXISTS problems (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -216,6 +279,270 @@ export default class HandStore {
     if (this.initializing) await this.initializing;
     else if (!this.db) await this.init();
     return this.db!;
+  }
+
+  private async withAnalyticsQueue<T>(operation: () => Promise<T>): Promise<T> {
+    let release!: () => void;
+    const previous = this.analyticsQueue;
+    this.analyticsQueue = new Promise<void>(resolve => { release = resolve; });
+    await previous;
+    try {
+      return await operation();
+    } finally {
+      release();
+    }
+  }
+
+  private async inTransaction<T>(
+    db: Database<sqlite3.Database, sqlite3.Statement>,
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    await db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = await operation();
+      await db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      await db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  private analyticsAccessKey(visit: Record<string, any>) {
+    if (visit.clientCookie) return `cookie:${visit.clientCookie}`;
+    return `legacy:${visit.ip ?? ''}|${visit.userAgent ?? ''}|${visit.deviceType ?? ''}|${visit.platform ?? ''}`;
+  }
+
+  private async updateAnalyticsAccess(db: Database<sqlite3.Database, sqlite3.Statement>, visit: Record<string, any>,
+    visitId: number, countVisit: boolean) {
+    const accessKey = this.analyticsAccessKey(visit);
+    const firstSeen = Number(visit.created);
+    const lastSeen = Number(visit.lastSeen);
+    const current = await db.get<{
+      firstSeen: number; lastSeen: number; metadataJson: string; versionsJson: string;
+    }>(`SELECT first_seen AS firstSeen, last_seen AS lastSeen,
+        metadata_json AS metadataJson, versions_json AS versionsJson
+      FROM analytics_access_rollups WHERE access_key = ?`, accessKey);
+    const metadata = current ? JSON.parse(current.metadataJson) as Record<string, unknown> : {};
+    const versions = current
+      ? JSON.parse(current.versionsJson) as Record<string, [number, number]>
+      : {};
+    const metadataFields: Array<[string, string]> = [
+      ['clientCookie', 'clientCookie'], ['playerName', 'playerName'], ['country', 'country'],
+      ['source', 'source'], ['ip', 'ip'], ['userAgent', 'userAgent'],
+      ['deviceType', 'deviceType'], ['platform', 'platform'], ['screenWidth', 'screenWidth'],
+      ['screenHeight', 'screenHeight'], ['viewportWidth', 'viewportWidth'],
+      ['viewportHeight', 'viewportHeight'], ['pixelRatio', 'pixelRatio'],
+    ];
+    for (const [field, column] of metadataFields) {
+      const value = visit[column];
+      if (value === null || value === undefined) continue;
+      const version = versions[field];
+      if (!version || lastSeen > version[0] || (lastSeen === version[0] && visitId > version[1])) {
+        metadata[field] = value;
+        versions[field] = [lastSeen, visitId];
+      }
+    }
+
+    await db.run(`INSERT INTO analytics_access_rollups(
+        access_key, first_seen, last_seen, visit_days, metadata_json, versions_json
+      ) VALUES(?, ?, ?, 0, ?, ?)
+      ON CONFLICT(access_key) DO UPDATE SET
+        first_seen = MIN(first_seen, excluded.first_seen),
+        last_seen = MAX(last_seen, excluded.last_seen),
+        metadata_json = excluded.metadata_json,
+        versions_json = excluded.versions_json`,
+    accessKey, firstSeen, lastSeen, JSON.stringify(metadata), JSON.stringify(versions));
+
+    if (countVisit) {
+      const day = new Date(firstSeen).toISOString().slice(0, 10);
+      const insertedDay = await db.run(
+        'INSERT OR IGNORE INTO analytics_access_days(access_key, day) VALUES(?, ?)',
+        accessKey, day,
+      );
+      if (insertedDay.changes) {
+        await db.run(
+          'UPDATE analytics_access_rollups SET visit_days = visit_days + 1 WHERE access_key = ?',
+          accessKey,
+        );
+      }
+      await db.run(`INSERT INTO analytics_device_counts(device_type, platform, visits)
+        VALUES(?, ?, 1)
+        ON CONFLICT(device_type, platform) DO UPDATE SET visits = visits + 1`,
+      visit.deviceType ?? 'Unknown', visit.platform ?? 'Unknown');
+      if (visit.ip !== null && visit.ip !== undefined) {
+        await db.run('INSERT OR IGNORE INTO analytics_ip_addresses(ip) VALUES(?)', visit.ip);
+      }
+    }
+
+    await db.run(`INSERT INTO analytics_access_parties(
+        access_key, party_id, player_id, last_seen, visit_id
+      ) VALUES(?, ?, ?, ?, ?)
+      ON CONFLICT(access_key, party_id) DO UPDATE SET
+        player_id = excluded.player_id,
+        last_seen = excluded.last_seen,
+        visit_id = excluded.visit_id
+      WHERE excluded.last_seen > last_seen
+        OR (excluded.last_seen = last_seen AND excluded.visit_id > visit_id)`,
+    accessKey, visit.partyId, visit.playerId, lastSeen, visitId);
+  }
+
+  private async refreshAnalyticsParty(db: Database<sqlite3.Database, sqlite3.Statement>, partyId: string) {
+    await db.run('DELETE FROM analytics_party_stats WHERE party_id = ?', partyId);
+    await db.run(`INSERT INTO analytics_party_stats(party_id, deals)
+      SELECT party_id, COUNT(*) FROM analytics_hand_summaries WHERE party_id = ?
+      GROUP BY party_id`, partyId);
+    await db.run('DELETE FROM analytics_party_player_stats WHERE party_id = ?', partyId);
+    await db.run(`WITH party_hands AS (
+        SELECT id, party_id, created, hand_number, stage, party_finished_early, players_json
+        FROM analytics_hand_summaries WHERE party_id = ?
+      ), player_deals AS (
+        SELECT party_hands.party_id, json_extract(player.value, '$.id') AS player_id,
+          COUNT(*) AS deals_played
+        FROM party_hands, json_each(party_hands.players_json) player
+        WHERE json_extract(player.value, '$.id') IS NOT NULL
+        GROUP BY party_hands.party_id, player_id
+      ), latest_hand AS (
+        SELECT * FROM party_hands
+        ORDER BY hand_number DESC, created ASC LIMIT 1
+      ), latest_result AS (
+        SELECT party_id, stage, party_finished_early, players_json,
+          (SELECT COUNT(*) FROM json_each(players_json) player
+            WHERE COALESCE(json_extract(player.value, '$.stack'), 0) > 0) AS remaining_players,
+          (SELECT MAX(COALESCE(json_extract(player.value, '$.stack'), 0))
+            FROM json_each(players_json) player) AS max_stack
+        FROM latest_hand
+      ), latest_players AS (
+        SELECT latest_result.party_id, json_extract(player.value, '$.id') AS player_id,
+          COALESCE(json_extract(player.value, '$.stack'), 0) AS stack,
+          latest_result.stage, latest_result.party_finished_early,
+          latest_result.remaining_players, latest_result.max_stack
+        FROM latest_result, json_each(latest_result.players_json) player
+        WHERE json_extract(player.value, '$.id') IS NOT NULL
+      )
+      INSERT INTO analytics_party_player_stats(
+        party_id, player_id, deals_played, games_played, wins
+      )
+      SELECT deals.party_id, deals.player_id, deals.deals_played,
+        CASE WHEN players.stage = 'showdown'
+          AND (players.party_finished_early = 1 OR players.remaining_players <= 1)
+          THEN 1 ELSE 0 END,
+        CASE WHEN players.stage = 'showdown'
+          AND (players.party_finished_early = 1 OR players.remaining_players <= 1)
+          AND players.stack = players.max_stack
+          THEN 1 ELSE 0 END
+      FROM player_deals deals
+      LEFT JOIN latest_players players
+        ON players.party_id = deals.party_id AND players.player_id = deals.player_id`,
+    partyId);
+  }
+
+  private async saveAnalyticsHandSummary(
+    db: Database<sqlite3.Database, sqlite3.Statement>,
+    hand: Record<string, any>,
+  ) {
+    const players = Array.isArray(hand.players)
+      ? hand.players
+        .filter((player: any) => typeof player?.id === 'string')
+        .map((player: any) => ({ id: player.id, stack: player.stack ?? 0 }))
+      : [];
+    await db.run(`INSERT OR REPLACE INTO analytics_hand_summaries(
+        id, party_id, created, hand_number, stage, party_finished_early, players_json
+      ) VALUES(?, ?, ?, ?, ?, ?, ?)`,
+    hand.id,
+    hand.partyId ?? hand.id,
+    hand.created ?? Date.now(),
+    hand.handNumber ?? 0,
+    hand.stage ?? null,
+    hand.partyFinishedEarly ? 1 : 0,
+    JSON.stringify(players));
+  }
+
+  private async backfillAnalyticsHandTable(
+    db: Database<sqlite3.Database, sqlite3.Statement>,
+    table: 'hands' | 'analytics_hands',
+  ) {
+    let lastRowId = 0;
+    while (true) {
+      const partyExpression = table === 'hands'
+        ? "COALESCE(party_id, json_extract(data, '$.partyId'), json_extract(data, '$.id'), id)"
+        : "COALESCE(json_extract(data, '$.partyId'), json_extract(data, '$.id'), id)";
+      const rows = await db.all<Array<{
+        rowId: number; id: string; partyId: string; created: number;
+        handNumber: number; stage?: string; partyFinishedEarly: number; playersJson: string;
+      }>>(`SELECT rowid AS rowId, id, ${partyExpression} AS partyId,
+          COALESCE(json_extract(data, '$.created'), created) AS created,
+          COALESCE(json_extract(data, '$.handNumber'), 0) AS handNumber,
+          json_extract(data, '$.stage') AS stage,
+          COALESCE(json_extract(data, '$.partyFinishedEarly'), 0) AS partyFinishedEarly,
+          (SELECT json_group_array(json_object(
+            'id', json_extract(player.value, '$.id'),
+            'stack', json_extract(player.value, '$.stack')
+          )) FROM json_each(data, '$.players') player) AS playersJson
+        FROM ${table} WHERE rowid > ? ORDER BY rowid LIMIT 100`, lastRowId);
+      if (!rows.length) break;
+      await this.inTransaction(db, async () => {
+        for (const row of rows) {
+          await db.run(`INSERT OR REPLACE INTO analytics_hand_summaries(
+              id, party_id, created, hand_number, stage, party_finished_early, players_json
+            ) VALUES(?, ?, ?, ?, ?, ?, ?)`,
+          row.id, row.partyId, row.created, row.handNumber, row.stage ?? null,
+          row.partyFinishedEarly, row.playersJson ?? '[]');
+        }
+      });
+      lastRowId = rows[rows.length - 1].rowId;
+    }
+  }
+
+  private async initializeAnalyticsAggregates(db: Database<sqlite3.Database, sqlite3.Statement>) {
+    const migration = await db.get<{ value: string }>(
+      "SELECT value FROM analytics_aggregate_meta WHERE key = 'version'",
+    );
+    if (migration?.value === '1') return;
+
+    await db.exec(`DELETE FROM analytics_access_rollups;
+      DELETE FROM analytics_access_days;
+      DELETE FROM analytics_access_parties;
+      DELETE FROM analytics_device_counts;
+      DELETE FROM analytics_ip_addresses;
+      DELETE FROM analytics_hand_summaries;
+      DELETE FROM analytics_party_stats;
+      DELETE FROM analytics_party_player_stats;`);
+
+    await this.backfillAnalyticsHandTable(db, 'hands');
+    await this.backfillAnalyticsHandTable(db, 'analytics_hands');
+    let afterPartyId = '';
+    while (true) {
+      const parties = await db.all<Array<{ partyId: string }>>(
+        `SELECT DISTINCT party_id AS partyId FROM analytics_hand_summaries
+          WHERE party_id > ? ORDER BY party_id LIMIT 100`, afterPartyId,
+      );
+      if (!parties.length) break;
+      await this.inTransaction(db, async () => {
+        for (const party of parties) await this.refreshAnalyticsParty(db, party.partyId);
+      });
+      afterPartyId = parties[parties.length - 1].partyId;
+    }
+
+    let afterVisitId = 0;
+    while (true) {
+      const visits = await db.all<Array<Record<string, any>>>(`SELECT
+          id, created, last_seen AS lastSeen, party_id AS partyId, player_id AS playerId,
+          ip, user_agent AS userAgent, device_type AS deviceType, platform,
+          screen_width AS screenWidth, screen_height AS screenHeight,
+          viewport_width AS viewportWidth, viewport_height AS viewportHeight,
+          pixel_ratio AS pixelRatio, client_cookie AS clientCookie,
+          player_name AS playerName, country, source
+        FROM analytics_visits WHERE id > ? ORDER BY id LIMIT 250`, afterVisitId);
+      if (!visits.length) break;
+        await this.inTransaction(db, async () => {
+          for (const visit of visits) await this.updateAnalyticsAccess(db, visit, visit.id, true);
+        });
+      afterVisitId = visits[visits.length - 1].id;
+    }
+
+    await db.run(`INSERT INTO analytics_aggregate_meta(key, value) VALUES('version', '1')
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value`);
   }
 
   private code(prefix: string, value: number) {
@@ -318,6 +645,9 @@ export default class HandStore {
         ON CONFLICT(party_id) DO UPDATE SET
           last_activity = MAX(last_activity, excluded.last_activity)
       `, hand.partyId ?? id, created, created);
+      const partyId = hand.partyId ?? id;
+      await this.saveAnalyticsHandSummary(db, { ...hand, id, partyId, created });
+      await this.refreshAnalyticsParty(db, partyId);
       if (hand.stage === 'showdown') await this.refreshPartyArchive(hand.partyId ?? id);
       this.markAnalyticsStatsChanged();
       return id;
@@ -340,6 +670,11 @@ export default class HandStore {
       hand.id,
     );
     const partyId = hand.partyId ?? hand.id;
+    await this.saveAnalyticsHandSummary(db, { ...hand, partyId });
+    await this.refreshAnalyticsParty(db, partyId);
+    if (existing?.partyId && existing.partyId !== partyId) {
+      await this.refreshAnalyticsParty(db, existing.partyId);
+    }
     if (!previousHand
       || existing?.partyId !== partyId
       || previousHand.previousHandId !== hand.previousHandId) {
@@ -861,194 +1196,110 @@ export default class HandStore {
     country?: string;
     source?: string;
   }, occurredAt = Date.now()) {
-    const db = await this.getDb();
-    const result = await db.run(`
-      INSERT INTO analytics_visits(
-        created, last_seen, party_id, hand_id, player_id, ip, user_agent,
-        device_type, platform, screen_width, screen_height, viewport_width,
-        viewport_height, pixel_ratio, client_cookie, player_name, country, source
-      ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `,
-    occurredAt,
-    occurredAt,
-    visit.partyId,
-    visit.handId,
-    visit.playerId,
-    visit.ip ?? null,
-    visit.userAgent ?? null,
-    visit.deviceType ?? null,
-    visit.platform ?? null,
-    visit.screenWidth ?? null,
-    visit.screenHeight ?? null,
-    visit.viewportWidth ?? null,
-    visit.viewportHeight ?? null,
-    visit.pixelRatio ?? null,
-    visit.clientCookie ?? null,
-    visit.playerName ?? null,
-    visit.country ?? null,
-    visit.source ?? null);
-    this.markAnalyticsStatsChanged();
-    return result.lastID as number;
+    return this.withAnalyticsQueue(async () => {
+      const db = await this.getDb();
+      const result = await db.run(`
+        INSERT INTO analytics_visits(
+          created, last_seen, party_id, hand_id, player_id, ip, user_agent,
+          device_type, platform, screen_width, screen_height, viewport_width,
+          viewport_height, pixel_ratio, client_cookie, player_name, country, source
+        ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `,
+      occurredAt,
+      occurredAt,
+      visit.partyId,
+      visit.handId,
+      visit.playerId,
+      visit.ip ?? null,
+      visit.userAgent ?? null,
+      visit.deviceType ?? null,
+      visit.platform ?? null,
+      visit.screenWidth ?? null,
+      visit.screenHeight ?? null,
+      visit.viewportWidth ?? null,
+      visit.viewportHeight ?? null,
+      visit.pixelRatio ?? null,
+      visit.clientCookie ?? null,
+      visit.playerName ?? null,
+      visit.country ?? null,
+      visit.source ?? null);
+      await this.updateAnalyticsAccess(db, {
+        ...visit, created: occurredAt, lastSeen: occurredAt,
+      }, result.lastID as number, true);
+      this.markAnalyticsStatsChanged();
+      return result.lastID as number;
+    });
   }
 
   async touchAnalyticsVisit(id: number, occurredAt = Date.now()) {
-    const db = await this.getDb();
-    await db.run(
-      'UPDATE analytics_visits SET last_seen = MAX(last_seen, ?) WHERE id = ?',
-      occurredAt,
-      id,
-    );
+    await this.withAnalyticsQueue(async () => {
+      const db = await this.getDb();
+      const visit = await db.get<Record<string, any>>(`SELECT
+          id, created, last_seen AS lastSeen, party_id AS partyId, player_id AS playerId,
+          ip, user_agent AS userAgent, device_type AS deviceType, platform,
+          screen_width AS screenWidth, screen_height AS screenHeight,
+          viewport_width AS viewportWidth, viewport_height AS viewportHeight,
+          pixel_ratio AS pixelRatio, client_cookie AS clientCookie,
+          player_name AS playerName, country, source
+        FROM analytics_visits WHERE id = ?`, id);
+      if (!visit) return;
+      visit.lastSeen = Math.max(visit.lastSeen, occurredAt);
+      await db.run(
+        'UPDATE analytics_visits SET last_seen = MAX(last_seen, ?) WHERE id = ?',
+        occurredAt,
+        id,
+      );
+      await this.updateAnalyticsAccess(db, visit, id, false);
+    });
   }
 
   async getAnalyticsStats(now = Date.now()) {
     const db = await this.getDb();
-    const [summary, devices, totals, accesses] = await Promise.all([
-      db.get(`WITH all_hands AS (
-          SELECT created, data FROM hands
-          UNION ALL
-          SELECT created, data FROM analytics_hands
-        ), parties AS (
-          SELECT COALESCE(json_extract(data, '$.partyId'), json_extract(data, '$.id')) AS partyId,
-            COUNT(*) AS deals
-          FROM all_hands
-          GROUP BY partyId
-        )
-        SELECT COALESCE(SUM(parties.deals), 0) AS deals,
-          COUNT(*) AS parties,
-          COALESCE(SUM(COALESCE(activity.active_ms, 0) + CASE
-            WHEN activity.last_activity IS NULL THEN 0
-            ELSE MIN(MAX(? - activity.last_activity, 0), 30000)
-          END), 0) AS activeMs
-        FROM parties
-        LEFT JOIN analytics_activity activity ON activity.party_id = parties.partyId`, now),
-      db.all(`
-        SELECT COALESCE(device_type, 'Unknown') AS deviceType,
-          COALESCE(platform, 'Unknown') AS platform,
-          COUNT(*) AS visits
-        FROM analytics_visits
-        GROUP BY device_type, platform
-        ORDER BY visits DESC
-      `),
-      db.get(`
-        SELECT COUNT(DISTINCT ip) AS uniqueIps
-        FROM analytics_visits
-      `),
-      // Keep raw hands and visits inside SQLite. Loading their complete JSON into
-      // Node made this endpoint's memory use grow with the lifetime of the service.
-      db.all(`WITH visit_identities AS (
-          SELECT id, created, last_seen AS lastSeen, party_id AS partyId,
-            player_id AS playerId, ip, user_agent AS userAgent,
-            device_type AS deviceType, platform, screen_width AS screenWidth,
-            screen_height AS screenHeight, viewport_width AS viewportWidth,
-            viewport_height AS viewportHeight, pixel_ratio AS pixelRatio,
-            client_cookie AS clientCookie, player_name AS playerName, country, source,
-            CASE WHEN client_cookie IS NOT NULL AND client_cookie <> ''
-              THEN 'cookie:' || client_cookie
-              ELSE 'legacy:' || COALESCE(ip, '') || '|' || COALESCE(user_agent, '')
-                || '|' || COALESCE(device_type, '') || '|' || COALESCE(platform, '')
-            END AS accessKey
-          FROM analytics_visits
-        ), access_rollups AS (
-          SELECT accessKey, MIN(created) AS firstSeen, MAX(lastSeen) AS lastSeen,
-            COUNT(DISTINCT strftime('%Y-%m-%d', created / 1000, 'unixepoch')) AS visitDays
-          FROM visit_identities
-          GROUP BY accessKey
-          ORDER BY lastSeen DESC
+    const [summary, activity, devices, totals, accesses] = await Promise.all([
+      db.get(`SELECT COALESCE(SUM(deals), 0) AS deals, COUNT(*) AS parties
+        FROM analytics_party_stats`),
+      db.get(`SELECT COALESCE(SUM(active_ms + CASE
+          WHEN last_activity IS NULL THEN 0
+          ELSE MIN(MAX(? - last_activity, 0), 30000)
+        END), 0) AS activeMs
+        FROM analytics_activity`, now),
+      db.all(`SELECT device_type AS deviceType, platform, visits
+        FROM analytics_device_counts ORDER BY visits DESC`),
+      db.get(`SELECT COUNT(*) AS uniqueIps FROM analytics_ip_addresses`),
+      db.all(`WITH recent_accesses AS (
+          SELECT access_key, first_seen, last_seen, visit_days, metadata_json
+          FROM analytics_access_rollups
+          ORDER BY last_seen DESC
           LIMIT 200
-        ), latest_values AS (
-          SELECT visits.accessKey,
-            SUBSTR(MAX(CASE WHEN clientCookie IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || clientCookie END), 41) AS clientCookie,
-            SUBSTR(MAX(CASE WHEN playerName IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || playerName END), 41) AS playerName,
-            SUBSTR(MAX(CASE WHEN country IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || country END), 41) AS country,
-            SUBSTR(MAX(CASE WHEN source IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || source END), 41) AS source,
-            SUBSTR(MAX(CASE WHEN ip IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || ip END), 41) AS ip,
-            SUBSTR(MAX(CASE WHEN userAgent IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || userAgent END), 41) AS userAgent,
-            SUBSTR(MAX(CASE WHEN deviceType IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || deviceType END), 41) AS deviceType,
-            SUBSTR(MAX(CASE WHEN platform IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || platform END), 41) AS platform,
-            CAST(SUBSTR(MAX(CASE WHEN screenWidth IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || screenWidth END), 41) AS INTEGER) AS screenWidth,
-            CAST(SUBSTR(MAX(CASE WHEN screenHeight IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || screenHeight END), 41) AS INTEGER) AS screenHeight,
-            CAST(SUBSTR(MAX(CASE WHEN viewportWidth IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || viewportWidth END), 41) AS INTEGER) AS viewportWidth,
-            CAST(SUBSTR(MAX(CASE WHEN viewportHeight IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || viewportHeight END), 41) AS INTEGER) AS viewportHeight,
-            CAST(SUBSTR(MAX(CASE WHEN pixelRatio IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || pixelRatio END), 41) AS REAL) AS pixelRatio
-          FROM visit_identities visits
-          JOIN access_rollups rollups ON rollups.accessKey = visits.accessKey
-          GROUP BY visits.accessKey
-        ), ranked_party_visits AS (
-          SELECT visits.accessKey, visits.partyId, visits.playerId,
-            ROW_NUMBER() OVER (
-              PARTITION BY visits.accessKey, visits.partyId
-              ORDER BY visits.lastSeen DESC, visits.id DESC
-            ) AS rank
-          FROM visit_identities visits
-          JOIN access_rollups rollups ON rollups.accessKey = visits.accessKey
-        ), access_parties AS (
-          SELECT accessKey, partyId, playerId
-          FROM ranked_party_visits
-          WHERE rank = 1
-        ), all_hands AS (
-          SELECT created, data FROM hands
-          UNION ALL
-          SELECT created, data FROM analytics_hands
-        ), hand_details AS (
-          SELECT COALESCE(json_extract(data, '$.partyId'), json_extract(data, '$.id')) AS partyId,
-            COALESCE(json_extract(data, '$.handNumber'), 0) AS handNumber,
-            COALESCE(json_extract(data, '$.created'), created) AS created,
-            json_extract(data, '$.stage') AS stage,
-            COALESCE(json_extract(data, '$.partyFinishedEarly'), 0) AS partyFinishedEarly,
-            json_extract(data, '$.players') AS players
-          FROM all_hands
-        ), ranked_hands AS (
-          SELECT *, ROW_NUMBER() OVER (
-            PARTITION BY partyId ORDER BY handNumber DESC, created ASC
-          ) AS rank
-          FROM hand_details
-        ), deals_by_access AS (
-          SELECT parties.accessKey, COUNT(hands.partyId) AS dealsPlayed
-          FROM access_parties parties
-          LEFT JOIN hand_details hands ON hands.partyId = parties.partyId
-            AND EXISTS (SELECT 1 FROM json_each(hands.players) player
-              WHERE json_extract(player.value, '$.id') = parties.playerId)
-          GROUP BY parties.accessKey
-        ), outcomes_by_access AS (
-          SELECT parties.accessKey,
-            SUM(CASE WHEN hands.stage = 'showdown'
-              AND (hands.partyFinishedEarly = 1 OR
-                (SELECT COUNT(*) FROM json_each(hands.players) player
-                  WHERE COALESCE(json_extract(player.value, '$.stack'), 0) > 0) <= 1)
-              AND EXISTS (SELECT 1 FROM json_each(hands.players) player
-                WHERE json_extract(player.value, '$.id') = parties.playerId)
-              THEN 1 ELSE 0 END) AS gamesPlayed,
-            SUM(CASE WHEN hands.stage = 'showdown'
-              AND (hands.partyFinishedEarly = 1 OR
-                (SELECT COUNT(*) FROM json_each(hands.players) player
-                  WHERE COALESCE(json_extract(player.value, '$.stack'), 0) > 0) <= 1)
-              AND COALESCE((SELECT json_extract(player.value, '$.stack')
-                FROM json_each(hands.players) player
-                WHERE json_extract(player.value, '$.id') = parties.playerId), 0)
-                = COALESCE((SELECT MAX(COALESCE(json_extract(player.value, '$.stack'), 0))
-                  FROM json_each(hands.players) player), 0)
-              THEN 1 ELSE 0 END) AS wins
-          FROM access_parties parties
-          LEFT JOIN ranked_hands hands ON hands.partyId = parties.partyId AND hands.rank = 1
-          GROUP BY parties.accessKey
         )
-        SELECT rollups.firstSeen, rollups.lastSeen,
-          valuesByAccess.clientCookie, valuesByAccess.playerName,
-          valuesByAccess.country, valuesByAccess.source, valuesByAccess.ip,
-          valuesByAccess.userAgent, valuesByAccess.deviceType, valuesByAccess.platform,
-          valuesByAccess.screenWidth, valuesByAccess.screenHeight,
-          valuesByAccess.viewportWidth, valuesByAccess.viewportHeight, valuesByAccess.pixelRatio,
-          rollups.visitDays, COALESCE(deals.dealsPlayed, 0) AS dealsPlayed,
-          COALESCE(outcomes.gamesPlayed, 0) AS gamesPlayed,
-          COALESCE(outcomes.gamesPlayed, 0) AS partiesPlayed,
-          COALESCE(outcomes.wins, 0) AS partiesWon,
-          CASE WHEN COALESCE(outcomes.gamesPlayed, 0) = 0 THEN 0
-            ELSE ROUND(outcomes.wins * 100.0 / outcomes.gamesPlayed) END AS winPercent
-        FROM access_rollups rollups
-        JOIN latest_values valuesByAccess ON valuesByAccess.accessKey = rollups.accessKey
-        LEFT JOIN deals_by_access deals ON deals.accessKey = rollups.accessKey
-        LEFT JOIN outcomes_by_access outcomes ON outcomes.accessKey = rollups.accessKey
-        ORDER BY rollups.lastSeen DESC`),
+        SELECT accesses.first_seen AS firstSeen, accesses.last_seen AS lastSeen,
+          json_extract(accesses.metadata_json, '$.clientCookie') AS clientCookie,
+          json_extract(accesses.metadata_json, '$.playerName') AS playerName,
+          json_extract(accesses.metadata_json, '$.country') AS country,
+          json_extract(accesses.metadata_json, '$.source') AS source,
+          json_extract(accesses.metadata_json, '$.ip') AS ip,
+          json_extract(accesses.metadata_json, '$.userAgent') AS userAgent,
+          json_extract(accesses.metadata_json, '$.deviceType') AS deviceType,
+          json_extract(accesses.metadata_json, '$.platform') AS platform,
+          json_extract(accesses.metadata_json, '$.screenWidth') AS screenWidth,
+          json_extract(accesses.metadata_json, '$.screenHeight') AS screenHeight,
+          json_extract(accesses.metadata_json, '$.viewportWidth') AS viewportWidth,
+          json_extract(accesses.metadata_json, '$.viewportHeight') AS viewportHeight,
+          json_extract(accesses.metadata_json, '$.pixelRatio') AS pixelRatio,
+          accesses.visit_days AS visitDays,
+          COALESCE(SUM(players.deals_played), 0) AS dealsPlayed,
+          COALESCE(SUM(players.games_played), 0) AS gamesPlayed,
+          COALESCE(SUM(players.games_played), 0) AS partiesPlayed,
+          COALESCE(SUM(players.wins), 0) AS partiesWon,
+          CASE WHEN COALESCE(SUM(players.games_played), 0) = 0 THEN 0
+            ELSE ROUND(SUM(players.wins) * 100.0 / SUM(players.games_played)) END AS winPercent
+        FROM recent_accesses accesses
+        LEFT JOIN analytics_access_parties visited
+          ON visited.access_key = accesses.access_key
+        LEFT JOIN analytics_party_player_stats players
+          ON players.party_id = visited.party_id AND players.player_id = visited.player_id
+        GROUP BY accesses.access_key
+        ORDER BY accesses.last_seen DESC`),
     ]);
 
     return {
@@ -1056,8 +1307,10 @@ export default class HandStore {
       totals: {
         deals: summary.deals as number,
         parties: summary.parties as number,
-        activeMs: summary.activeMs as number,
-        averagePartyActiveMs: summary.parties ? Math.round(summary.activeMs / summary.parties) : 0,
+        activeMs: activity.activeMs as number,
+        averagePartyActiveMs: summary.parties
+          ? Math.round(activity.activeMs / summary.parties)
+          : 0,
         visitDays: accesses.reduce((sum: number, access: any) => sum + access.visitDays, 0),
         uniqueIps: totals.uniqueIps as number,
       },
