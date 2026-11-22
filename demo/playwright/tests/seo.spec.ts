@@ -30,6 +30,10 @@ for (const javaScriptEnabled of [false, true]) {
       await expect(rulesCard).toBeVisible();
       await expect(rulesCard).toHaveAttribute('href', '/rules');
       await expect(page.locator('.welcome-choice-card')).toHaveCount(6);
+      await expect(page.getByRole('heading', { name: 'Play', exact: true, level: 2 })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Learn', exact: true, level: 2 })).toBeVisible();
+      await expect(page.locator('.welcome-choice-group--play .welcome-choice-card')).toHaveCount(3);
+      await expect(page.locator('.welcome-choice-group--learn .welcome-choice-card')).toHaveCount(3);
       for (const [selector, content] of [
         ['meta[property="og:image"]', origin + previewPath],
         ['meta[property="og:image:width"]', '1200'],
@@ -224,6 +228,16 @@ for (const javaScriptEnabled of [false, true]) {
     await expect(page.locator('.starting-hand-example')).toHaveCount(9);
     await expect(page.locator('.starting-hand-group--premium')).toContainText('A♠ A♥ 2♠ 3♥');
     await expect(page.locator('.starting-hand-group--avoid')).toContainText('Naked A-2');
+    await expect(page.getByTestId('starting-hands-quiz')).toBeVisible();
+    await expect(page.getByTestId('starting-hands-quiz')).toContainText('Question 1 of 5');
+    if (javaScriptEnabled) {
+      const quiz = page.getByTestId('starting-hands-quiz');
+      await quiz.getByRole('button', { name: 'Premium two-way structure' }).click();
+      await quiz.getByRole('button', { name: 'Check answer' }).click();
+      await expect(quiz.getByRole('status')).toContainText('Correct.');
+      await quiz.getByRole('button', { name: 'Next question' }).click();
+      await expect(quiz).toContainText('Question 2 of 5 · Correct: 1');
+    }
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${origin}/starting-hands`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await context.close();

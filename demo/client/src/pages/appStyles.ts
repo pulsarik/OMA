@@ -18,6 +18,16 @@ export const APP_SHELL_STYLES = `
   .welcome-choice-card { transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease; }
   .welcome-choice-card:hover { transform: translateY(-2px); border-color: #08734d !important; box-shadow: 0 18px 42px rgba(1,35,25,.16) !important; }
   .welcome-choice-card:focus-visible { outline: 3px solid #fbbf24; outline-offset: 3px; }
+  .welcome-choice-layout { display: grid; gap: 18px; }
+  .welcome-choice-group { min-width: 0; padding: 18px; border: 1px solid; border-radius: 24px; }
+  .welcome-choice-group--play { border-color: rgba(251,191,36,.55); background: rgba(255,255,255,.07); }
+  .welcome-choice-group--learn { border-color: rgba(110,231,183,.34); background: rgba(2,44,32,.18); }
+  .welcome-choice-heading { display: flex; align-items: center; gap: 14px; margin: 0 0 14px; color: #fff; }
+  .welcome-choice-heading__eyebrow { flex: 0 0 auto; padding: 7px 10px; border-radius: 999px; background: rgba(251,191,36,.16); color: #fde68a; font-size: 10px; font-weight: 900; letter-spacing: .12em; }
+  .welcome-choice-group--learn .welcome-choice-heading__eyebrow { background: rgba(110,231,183,.14); color: #a7f3d0; }
+  .welcome-choice-heading h2 { margin: 0; font-size: 22px; line-height: 1.15; }
+  .welcome-choice-heading p { margin: 4px 0 0; color: rgba(255,255,255,.76); font-size: 13px; line-height: 1.4; }
+  .welcome-choice-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 
   @media (min-width: 901px) {
     .welcome-shell--archive > .welcome-main { width: 100% !important; }
@@ -464,6 +474,12 @@ export const APP_SHELL_STYLES = `
     }
     .welcome-difference strong, .welcome-difference h2 { color: #92400e; }
     .welcome-difference p { display: inline; margin: 0 0 0 4px !important; font-size: 11px; line-height: 1.2 !important; }
+    .welcome-choice-layout { gap: 12px; }
+    .welcome-choice-group { padding: 12px; border-radius: 18px; }
+    .welcome-choice-heading { align-items: flex-start; gap: 9px; margin-bottom: 10px; }
+    .welcome-choice-heading__eyebrow { padding: 6px 8px; font-size: 8px; letter-spacing: .08em; }
+    .welcome-choice-heading h2 { font-size: 17px; }
+    .welcome-choice-heading p { margin-top: 2px; font-size: 11px; }
     .welcome-choice-grid { grid-template-columns: 1fr !important; gap: 8px !important; }
     .welcome-choice-card {
       min-height: 0 !important;
