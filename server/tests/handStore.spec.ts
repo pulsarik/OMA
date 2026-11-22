@@ -136,6 +136,29 @@ test('analytics pauses after 30 seconds and resumes on later activity', async ()
   });
 });
 
+test('analytics aggregates the hand archive without parsing every hand in Node', async () => {
+  const store = new HandStore(':memory:');
+  await store.saveHand({
+    id: 'hand-1', partyId: 'party-1', created: 1_000, handNumber: 1,
+    players: [{ id: 'player-1', stack: 100 }, { id: 'player-2', stack: 100 }],
+  });
+  await store.recordAnalyticsVisit({
+    partyId: 'party-1', handId: 'hand-1', playerId: 'player-1', clientCookie: 'browser-1',
+  }, 2_000);
+  const parse = jest.spyOn(JSON, 'parse').mockImplementation(() => {
+    throw new Error('analytics must leave stored hand JSON in SQLite');
+  });
+
+  try {
+    await expect(store.getAnalyticsStats(3_000)).resolves.toMatchObject({
+      totals: { deals: 1, parties: 1 },
+      accesses: [{ dealsPlayed: 1 }],
+    });
+  } finally {
+    parse.mockRestore();
+  }
+});
+
 test('analytics reports completed parties and cookie client win rate', async () => {
   const store = new HandStore(':memory:');
   await store.saveHand({

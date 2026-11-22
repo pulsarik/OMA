@@ -889,18 +889,25 @@ export default class HandStore {
 
   async getAnalyticsStats(now = Date.now()) {
     const db = await this.getDb();
-    const [handRows, activityRows, visitRows, devices, totals] = await Promise.all([
-      db.all(`SELECT created, data FROM hands
-        UNION ALL SELECT created, data FROM analytics_hands
-        ORDER BY created ASC`),
-      db.all('SELECT * FROM analytics_activity'),
-      db.all(`SELECT created, last_seen AS lastSeen, party_id AS partyId,
-        player_id AS playerId, ip, user_agent AS userAgent, device_type AS deviceType,
-        platform, screen_width AS screenWidth, screen_height AS screenHeight,
-        viewport_width AS viewportWidth, viewport_height AS viewportHeight,
-        pixel_ratio AS pixelRatio, client_cookie AS clientCookie, player_name AS playerName,
-        country, source
-        FROM analytics_visits ORDER BY last_seen DESC`),
+    const [summary, devices, totals, accesses] = await Promise.all([
+      db.get(`WITH all_hands AS (
+          SELECT created, data FROM hands
+          UNION ALL
+          SELECT created, data FROM analytics_hands
+        ), parties AS (
+          SELECT COALESCE(json_extract(data, '$.partyId'), json_extract(data, '$.id')) AS partyId,
+            COUNT(*) AS deals
+          FROM all_hands
+          GROUP BY partyId
+        )
+        SELECT COALESCE(SUM(parties.deals), 0) AS deals,
+          COUNT(*) AS parties,
+          COALESCE(SUM(COALESCE(activity.active_ms, 0) + CASE
+            WHEN activity.last_activity IS NULL THEN 0
+            ELSE MIN(MAX(? - activity.last_activity, 0), 30000)
+          END), 0) AS activeMs
+        FROM parties
+        LEFT JOIN analytics_activity activity ON activity.party_id = parties.partyId`, now),
       db.all(`
         SELECT COALESCE(device_type, 'Unknown') AS deviceType,
           COALESCE(platform, 'Unknown') AS platform,
@@ -913,155 +920,131 @@ export default class HandStore {
         SELECT COUNT(DISTINCT ip) AS uniqueIps
         FROM analytics_visits
       `),
+      // Keep raw hands and visits inside SQLite. Loading their complete JSON into
+      // Node made this endpoint's memory use grow with the lifetime of the service.
+      db.all(`WITH visit_identities AS (
+          SELECT id, created, last_seen AS lastSeen, party_id AS partyId,
+            player_id AS playerId, ip, user_agent AS userAgent,
+            device_type AS deviceType, platform, screen_width AS screenWidth,
+            screen_height AS screenHeight, viewport_width AS viewportWidth,
+            viewport_height AS viewportHeight, pixel_ratio AS pixelRatio,
+            client_cookie AS clientCookie, player_name AS playerName, country, source,
+            CASE WHEN client_cookie IS NOT NULL AND client_cookie <> ''
+              THEN 'cookie:' || client_cookie
+              ELSE 'legacy:' || COALESCE(ip, '') || '|' || COALESCE(user_agent, '')
+                || '|' || COALESCE(device_type, '') || '|' || COALESCE(platform, '')
+            END AS accessKey
+          FROM analytics_visits
+        ), access_rollups AS (
+          SELECT accessKey, MIN(created) AS firstSeen, MAX(lastSeen) AS lastSeen,
+            COUNT(DISTINCT strftime('%Y-%m-%d', created / 1000, 'unixepoch')) AS visitDays
+          FROM visit_identities
+          GROUP BY accessKey
+          ORDER BY lastSeen DESC
+          LIMIT 200
+        ), latest_values AS (
+          SELECT visits.accessKey,
+            SUBSTR(MAX(CASE WHEN clientCookie IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || clientCookie END), 41) AS clientCookie,
+            SUBSTR(MAX(CASE WHEN playerName IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || playerName END), 41) AS playerName,
+            SUBSTR(MAX(CASE WHEN country IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || country END), 41) AS country,
+            SUBSTR(MAX(CASE WHEN source IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || source END), 41) AS source,
+            SUBSTR(MAX(CASE WHEN ip IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || ip END), 41) AS ip,
+            SUBSTR(MAX(CASE WHEN userAgent IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || userAgent END), 41) AS userAgent,
+            SUBSTR(MAX(CASE WHEN deviceType IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || deviceType END), 41) AS deviceType,
+            SUBSTR(MAX(CASE WHEN platform IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || platform END), 41) AS platform,
+            CAST(SUBSTR(MAX(CASE WHEN screenWidth IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || screenWidth END), 41) AS INTEGER) AS screenWidth,
+            CAST(SUBSTR(MAX(CASE WHEN screenHeight IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || screenHeight END), 41) AS INTEGER) AS screenHeight,
+            CAST(SUBSTR(MAX(CASE WHEN viewportWidth IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || viewportWidth END), 41) AS INTEGER) AS viewportWidth,
+            CAST(SUBSTR(MAX(CASE WHEN viewportHeight IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || viewportHeight END), 41) AS INTEGER) AS viewportHeight,
+            CAST(SUBSTR(MAX(CASE WHEN pixelRatio IS NOT NULL THEN printf('%020d%020d', visits.lastSeen, visits.id) || pixelRatio END), 41) AS REAL) AS pixelRatio
+          FROM visit_identities visits
+          JOIN access_rollups rollups ON rollups.accessKey = visits.accessKey
+          GROUP BY visits.accessKey
+        ), ranked_party_visits AS (
+          SELECT visits.accessKey, visits.partyId, visits.playerId,
+            ROW_NUMBER() OVER (
+              PARTITION BY visits.accessKey, visits.partyId
+              ORDER BY visits.lastSeen DESC, visits.id DESC
+            ) AS rank
+          FROM visit_identities visits
+          JOIN access_rollups rollups ON rollups.accessKey = visits.accessKey
+        ), access_parties AS (
+          SELECT accessKey, partyId, playerId
+          FROM ranked_party_visits
+          WHERE rank = 1
+        ), all_hands AS (
+          SELECT created, data FROM hands
+          UNION ALL
+          SELECT created, data FROM analytics_hands
+        ), hand_details AS (
+          SELECT COALESCE(json_extract(data, '$.partyId'), json_extract(data, '$.id')) AS partyId,
+            COALESCE(json_extract(data, '$.handNumber'), 0) AS handNumber,
+            COALESCE(json_extract(data, '$.created'), created) AS created,
+            json_extract(data, '$.stage') AS stage,
+            COALESCE(json_extract(data, '$.partyFinishedEarly'), 0) AS partyFinishedEarly,
+            json_extract(data, '$.players') AS players
+          FROM all_hands
+        ), ranked_hands AS (
+          SELECT *, ROW_NUMBER() OVER (
+            PARTITION BY partyId ORDER BY handNumber DESC, created ASC
+          ) AS rank
+          FROM hand_details
+        ), deals_by_access AS (
+          SELECT parties.accessKey, COUNT(hands.partyId) AS dealsPlayed
+          FROM access_parties parties
+          LEFT JOIN hand_details hands ON hands.partyId = parties.partyId
+            AND EXISTS (SELECT 1 FROM json_each(hands.players) player
+              WHERE json_extract(player.value, '$.id') = parties.playerId)
+          GROUP BY parties.accessKey
+        ), outcomes_by_access AS (
+          SELECT parties.accessKey,
+            SUM(CASE WHEN hands.stage = 'showdown'
+              AND (hands.partyFinishedEarly = 1 OR
+                (SELECT COUNT(*) FROM json_each(hands.players) player
+                  WHERE COALESCE(json_extract(player.value, '$.stack'), 0) > 0) <= 1)
+              AND EXISTS (SELECT 1 FROM json_each(hands.players) player
+                WHERE json_extract(player.value, '$.id') = parties.playerId)
+              THEN 1 ELSE 0 END) AS gamesPlayed,
+            SUM(CASE WHEN hands.stage = 'showdown'
+              AND (hands.partyFinishedEarly = 1 OR
+                (SELECT COUNT(*) FROM json_each(hands.players) player
+                  WHERE COALESCE(json_extract(player.value, '$.stack'), 0) > 0) <= 1)
+              AND COALESCE((SELECT json_extract(player.value, '$.stack')
+                FROM json_each(hands.players) player
+                WHERE json_extract(player.value, '$.id') = parties.playerId), 0)
+                = COALESCE((SELECT MAX(COALESCE(json_extract(player.value, '$.stack'), 0))
+                  FROM json_each(hands.players) player), 0)
+              THEN 1 ELSE 0 END) AS wins
+          FROM access_parties parties
+          LEFT JOIN ranked_hands hands ON hands.partyId = parties.partyId AND hands.rank = 1
+          GROUP BY parties.accessKey
+        )
+        SELECT rollups.firstSeen, rollups.lastSeen,
+          valuesByAccess.clientCookie, valuesByAccess.playerName,
+          valuesByAccess.country, valuesByAccess.source, valuesByAccess.ip,
+          valuesByAccess.userAgent, valuesByAccess.deviceType, valuesByAccess.platform,
+          valuesByAccess.screenWidth, valuesByAccess.screenHeight,
+          valuesByAccess.viewportWidth, valuesByAccess.viewportHeight, valuesByAccess.pixelRatio,
+          rollups.visitDays, COALESCE(deals.dealsPlayed, 0) AS dealsPlayed,
+          COALESCE(outcomes.gamesPlayed, 0) AS gamesPlayed,
+          COALESCE(outcomes.gamesPlayed, 0) AS partiesPlayed,
+          COALESCE(outcomes.wins, 0) AS partiesWon,
+          CASE WHEN COALESCE(outcomes.gamesPlayed, 0) = 0 THEN 0
+            ELSE ROUND(outcomes.wins * 100.0 / outcomes.gamesPlayed) END AS winPercent
+        FROM access_rollups rollups
+        JOIN latest_values valuesByAccess ON valuesByAccess.accessKey = rollups.accessKey
+        LEFT JOIN deals_by_access deals ON deals.accessKey = rollups.accessKey
+        LEFT JOIN outcomes_by_access outcomes ON outcomes.accessKey = rollups.accessKey
+        ORDER BY rollups.lastSeen DESC`),
     ]);
-
-    const hands = handRows.map((row: any) => {
-      const hand = JSON.parse(row.data);
-      return { ...hand, created: hand.created ?? row.created };
-    });
-    const latestHandByParty = new Map<string, any>();
-    hands.forEach((hand: any) => {
-      const partyId = hand.partyId ?? hand.id;
-      const previous = latestHandByParty.get(partyId);
-      if (!previous || (hand.handNumber ?? 0) > (previous.handNumber ?? 0)) latestHandByParty.set(partyId, hand);
-    });
-    const accessGroups = new Map<string, any>();
-    visitRows.forEach((visit: any) => {
-      // Screen and viewport dimensions are mutable (monitor changes, zoom,
-      // RDP, mobile rotation) and must not split one client into several
-      // access rows. The player name is editable as well, so it is only a
-      // display value, not part of the identity key.
-      // A stable client cookie is the identity of a browser. The other
-      // values are observations that can change between connections (and can
-      // be absent when an older client joins), so they must not split one
-      // browser into multiple access rows. Clients without the cookie retain
-      // the legacy composite key as a best-effort fallback.
-      const key = visit.clientCookie
-        ? `cookie:${visit.clientCookie}`
-        : `legacy:${[visit.ip, visit.userAgent, visit.deviceType, visit.platform]
-          .map((value) => value ?? '').join('|')}`;
-      const access = accessGroups.get(key) ?? {
-        firstSeen: visit.created,
-        lastSeen: visit.lastSeen,
-        clientCookie: visit.clientCookie,
-        playerName: visit.playerName,
-        country: visit.country,
-        source: visit.source,
-        ip: visit.ip,
-        userAgent: visit.userAgent,
-        deviceType: visit.deviceType,
-        platform: visit.platform,
-        screenWidth: visit.screenWidth,
-        screenHeight: visit.screenHeight,
-        viewportWidth: visit.viewportWidth,
-        viewportHeight: visit.viewportHeight,
-        pixelRatio: visit.pixelRatio,
-        visitDays: new Set<string>(),
-        playersByParty: new Map<string, string>(),
-      };
-      access.visitDays.add(new Date(visit.created).toISOString().slice(0, 10));
-      access.firstSeen = Math.min(access.firstSeen, visit.created);
-      const isLatestVisit = visit.lastSeen >= access.lastSeen;
-      if (isLatestVisit) {
-        access.lastSeen = visit.lastSeen;
-        access.playerName = visit.playerName ?? access.playerName;
-        access.country = visit.country ?? access.country;
-        access.source = visit.source ?? access.source;
-        access.ip = visit.ip ?? access.ip;
-        access.userAgent = visit.userAgent ?? access.userAgent;
-        access.deviceType = visit.deviceType ?? access.deviceType;
-        access.platform = visit.platform ?? access.platform;
-        access.screenWidth = visit.screenWidth ?? access.screenWidth;
-        access.screenHeight = visit.screenHeight ?? access.screenHeight;
-        access.viewportWidth = visit.viewportWidth ?? access.viewportWidth;
-        access.viewportHeight = visit.viewportHeight ?? access.viewportHeight;
-        access.pixelRatio = visit.pixelRatio ?? access.pixelRatio;
-      } else {
-        // visitRows are sorted newest first. A newer visit may lack client
-        // metadata, so let an older complete snapshot fill those gaps.
-        access.playerName = access.playerName ?? visit.playerName;
-        access.country = access.country ?? visit.country;
-        access.source = access.source ?? visit.source;
-        access.ip = access.ip ?? visit.ip;
-        access.userAgent = access.userAgent ?? visit.userAgent;
-        access.deviceType = access.deviceType ?? visit.deviceType;
-        access.platform = access.platform ?? visit.platform;
-        access.screenWidth = access.screenWidth ?? visit.screenWidth;
-        access.screenHeight = access.screenHeight ?? visit.screenHeight;
-        access.viewportWidth = access.viewportWidth ?? visit.viewportWidth;
-        access.viewportHeight = access.viewportHeight ?? visit.viewportHeight;
-        access.pixelRatio = access.pixelRatio ?? visit.pixelRatio;
-      }
-      if (!access.playersByParty.has(visit.partyId)) access.playersByParty.set(visit.partyId, visit.playerId);
-      accessGroups.set(key, access);
-    });
-    const accesses = [...accessGroups.values()].map((access: any) => {
-      let gamesPlayed = 0;
-      let wins = 0;
-      let dealsPlayed = 0;
-      access.playersByParty.forEach((playerId: string, partyId: string) => {
-        dealsPlayed += hands.filter((hand: any) => (
-          (hand.partyId ?? hand.id) === partyId
-          && hand.players?.some((player: any) => player.id === playerId)
-        )).length;
-        const finalHand = latestHandByParty.get(partyId);
-        const playersWithChips = finalHand?.players?.filter((player: any) => (Number(player.stack) || 0) > 0) ?? [];
-        if (!finalHand || finalHand.stage !== 'showdown'
-          || (!finalHand.partyFinishedEarly && playersWithChips.length > 1)
-          || !finalHand.players.some((player: any) => player.id === playerId)) return;
-        gamesPlayed += 1;
-        const maxStack = Math.max(...finalHand.players.map((player: any) => Number(player.stack) || 0));
-        if ((Number(finalHand.players.find((player: any) => player.id === playerId)?.stack) || 0) === maxStack) wins += 1;
-      });
-      const { playersByParty, visitDays, ...publicAccess } = access;
-      return {
-        ...publicAccess,
-        visitDays: visitDays.size,
-        gamesPlayed,
-        partiesPlayed: gamesPlayed,
-        partiesWon: wins,
-        dealsPlayed,
-        winPercent: gamesPlayed ? Math.round((wins / gamesPlayed) * 100) : 0,
-      };
-    }).sort((a: any, b: any) => b.lastSeen - a.lastSeen).slice(0, 200);
-    const parties = new Map<string, any>();
-    hands.forEach((hand: any) => {
-      const partyId = hand.partyId ?? hand.id;
-      const party = parties.get(partyId) ?? {
-        partyId,
-        partyCode: hand.partyCode,
-        deals: 0,
-        created: hand.created,
-      };
-      party.deals += 1;
-      party.created = Math.min(party.created ?? hand.created, hand.created);
-      party.partyCode = party.partyCode ?? hand.partyCode;
-      parties.set(partyId, party);
-    });
-
-    const activityByParty = new Map(activityRows.map((row: any) => [row.party_id, row]));
-    let totalActiveMs = 0;
-    const partyStats = [...parties.values()].map((party: any) => {
-      const activity: any = activityByParty.get(party.partyId);
-      const liveTail = activity ? Math.min(Math.max(now - activity.last_activity, 0), 30000) : 0;
-      const activeMs = (activity?.active_ms ?? 0) + liveTail;
-      totalActiveMs += activeMs;
-      return {
-        ...party,
-        activeMs,
-        firstActivity: activity?.first_activity,
-        lastActivity: activity?.last_activity,
-        eventCount: activity?.event_count ?? 0,
-      };
-    }).sort((a: any, b: any) => (b.lastActivity ?? b.created) - (a.lastActivity ?? a.created));
 
     return {
       generatedAt: now,
       totals: {
-        deals: hands.length,
-        parties: parties.size,
-        activeMs: totalActiveMs,
-        averagePartyActiveMs: parties.size ? Math.round(totalActiveMs / parties.size) : 0,
+        deals: summary.deals as number,
+        parties: summary.parties as number,
+        activeMs: summary.activeMs as number,
+        averagePartyActiveMs: summary.parties ? Math.round(summary.activeMs / summary.parties) : 0,
         visitDays: accesses.reduce((sum: number, access: any) => sum + access.visitDays, 0),
         uniqueIps: totals.uniqueIps as number,
       },
