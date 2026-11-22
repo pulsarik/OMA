@@ -1814,8 +1814,27 @@ app.get('/admin/hands', requireAdmin, async (req, res) => {
 
   res.json({ hands, total, limit, offset });
 });
+const ADMIN_STATS_CACHE_TTL_MS = 30_000;
+let adminStatsCache: {
+  expiresAt: number;
+  value: Awaited<ReturnType<typeof store.getAnalyticsStats>>;
+} | undefined;
+let adminStatsInFlight: ReturnType<typeof store.getAnalyticsStats> | undefined;
 app.get('/admin/stats', requireAdmin, async (_req, res) => {
-  res.json(await store.getAnalyticsStats());
+  if (adminStatsCache && adminStatsCache.expiresAt > Date.now()) {
+    res.json(adminStatsCache.value);
+    return;
+  }
+
+  const request = adminStatsInFlight ?? store.getAnalyticsStats();
+  adminStatsInFlight = request;
+  try {
+    const stats = await request;
+    adminStatsCache = { expiresAt: Date.now() + ADMIN_STATS_CACHE_TTL_MS, value: stats };
+    res.json(stats);
+  } finally {
+    if (adminStatsInFlight === request) adminStatsInFlight = undefined;
+  }
 });
 app.get('/admin/hands/:id', requireAdmin, async (req, res) => {
   const h = await store.getHand(req.params.id);
