@@ -4750,6 +4750,10 @@ function LobbyPage() {
       } else if (message.type === 'lobby_updated') {
         applyLobbySession(message.data);
         setLobby(message.data);
+        if (message.data.status === 'waiting') {
+          window.sessionStorage.removeItem(playerStorageKey);
+          setPlayerUrl(null);
+        }
         if (message.data.preparedByAssistant) setName(current => current || message.data.suggestedName || 'Guest');
         setNeedsPin(false);
         if (!memberId) setNotice(null);
@@ -4908,6 +4912,7 @@ function LobbyPage() {
         onPlayerUrl={applyPlayerUrl}
         onRestartGame={() => send('lobby_restart')}
         onExitGame={() => {
+          send('lobby_exit');
           window.sessionStorage.removeItem(playerStorageKey);
           setPlayerUrl(null);
           setNotice(null);

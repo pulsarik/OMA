@@ -1568,6 +1568,37 @@ async function startLobby(ws: WebSocket, message: any) {
   });
 }
 
+async function exitLobby(ws: WebSocket, message: any) {
+  return withLobbyLock(message.lobbyId, async () => {
+    const { lobby, member } = await authenticatedLobby(ws, message);
+    if (member.id !== lobby.hostMemberId) throw new Error('host only');
+    if (lobby.status !== 'started') throw new Error('game not started');
+
+    if (lobby.handId) {
+      const latestHand = await store.getHand(lobby.handId);
+      if (latestHand) {
+        clearBotTurnTimer(latestHand.id);
+        clearHumanTurnTimer(latestHand.id);
+        await withHandTurnLock(latestHand.id, async () => {
+          const currentHand = await store.getHand(latestHand.id);
+          if (!currentHand) return;
+          currentHand.botAutomationStopped = true;
+          currentHand.revision = (currentHand.revision ?? 0) + 1;
+          await store.updateHand(currentHand);
+        });
+      }
+    }
+
+    lobby.status = 'waiting';
+    lobby.handId = undefined;
+    lobby.isReplay = false;
+    lobby.lastActivity = Date.now();
+    await store.updateLobby(lobby);
+    broadcastLobby(lobby);
+    await broadcastOpenLobbies();
+  });
+}
+
 async function restartLobby(ws: WebSocket, message: any) {
   return withLobbyLock(message.lobbyId, async () => {
     const { lobby, member } = await authenticatedLobby(ws, message);
@@ -2107,6 +2138,8 @@ wss.on('connection', (ws, req) => {
         await setLobbyReplay(ws, msg);
       } else if (msg.action === 'lobby_start') {
         await startLobby(ws, msg);
+      } else if (msg.action === 'lobby_exit') {
+        await exitLobby(ws, msg);
       } else if (msg.action === 'lobby_restart') {
         await restartLobby(ws, msg);
       } else if (msg.action === 'lobby_activity') {
