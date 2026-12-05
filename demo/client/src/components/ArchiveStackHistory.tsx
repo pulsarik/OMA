@@ -72,6 +72,7 @@ export function ArchiveStackHistory({ apiUrl, partyId, language }: {
         series={chartSeries}
         playerName={id => names.get(id) ?? id}
         formatValue={formatStack}
+        t={(en, ruText) => ru ? ruText : en}
         title={ru ? 'История стека игроков' : 'Player stack history'}
         handLabel={ru ? 'Раздача' : 'Hand'}
         walletLabel={ru ? 'Фишки' : 'Stack'}

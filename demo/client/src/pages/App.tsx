@@ -2737,6 +2737,7 @@ function PartyStatistics({ score, players, currentPlayerId, isFinal }: {
         series={walletHistory}
         playerName={(playerId) => playerLabel(players, playerId)}
         formatValue={formatPoints}
+        t={ui}
         title={ui('Wallet history', 'История кошелька')}
         handLabel={ui('Hand', 'Раздача')}
         walletLabel={ui('Wallet', 'Кошелек')}

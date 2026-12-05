@@ -42,6 +42,7 @@ type Props = {
   title: string;
   handLabel: string;
   walletLabel: string;
+  t: (en: string, ru: string) => string;
 };
 
 export function WalletHistoryChart({
@@ -51,6 +52,7 @@ export function WalletHistoryChart({
   title,
   handLabel,
   walletLabel,
+  t,
 }: Props) {
   const points = series.flatMap((item) => item.points);
   if (!points.length) return null;
@@ -83,12 +85,27 @@ export function WalletHistoryChart({
   const xTicks = distinctHands.filter((_, index) => (
     index % xTickStep === 0 || index === distinctHands.length - 1
   ));
+  const handsPlayed = Math.max(0, distinctHands.length - 1);
+  const estimatedMinutes = handsPlayed * 2;
+  const lifeSpent = estimatedMinutes >= 60
+    ? `${Math.floor(estimatedMinutes / 60)} ${t('h', 'ч')} ${estimatedMinutes % 60 ? `${estimatedMinutes % 60} ${t('min', 'мин')}` : ''}`.trim()
+    : `${estimatedMinutes} ${t('min', 'мин')}`;
+  const peak = series.flatMap(item => item.points.map(point => ({ ...point, playerId: item.playerId })))
+    .reduce((best, point) => point.wallet > best.wallet ? point : best);
+  const swings = series.flatMap(item => item.points.slice(1).map((point, index) => ({
+    playerId: item.playerId,
+    handNumber: point.handNumber,
+    change: point.wallet - item.points[index].wallet,
+  })));
+  const biggestSwing = swings.reduce((best, swing) => Math.abs(swing.change) > Math.abs(best.change) ? swing : best,
+    { playerId: series[0].playerId, handNumber: minHand, change: 0 });
 
   return (
     <section className="wallet-history" data-testid="wallet-history-chart">
       <h3>{title}</h3>
       <div className="wallet-history-canvas">
         <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={title}>
+          <rect x={margin.left} y={margin.top} width={plotWidth} height={plotHeight} rx="12" className="chart-plot" />
           {yTicks.map((tick) => (
             <g key={tick}>
               <line x1={margin.left} x2={width - margin.right} y1={y(tick)} y2={y(tick)} className="chart-grid" />
@@ -140,6 +157,28 @@ export function WalletHistoryChart({
             );
           })}
         </svg>
+      </div>
+      <div className="wallet-history-facts" aria-label={t('Party facts', 'Факты партии')}>
+        <div data-testid="wallet-life-spent">
+          <span>{t('Life spent · estimate', 'Жизни потрачено · оценка')}</span>
+          <strong>≈ {lifeSpent}</strong>
+        </div>
+        <div>
+          <span>{t('Hands survived', 'Раздач прожито')}</span>
+          <strong>{handsPlayed}</strong>
+        </div>
+        <div>
+          <span>{t('Table peak', 'Пик за столом')}</span>
+          <strong>{formatValue(peak.wallet)}</strong>
+          <small>{playerName(peak.playerId)} · {handLabel} {peak.handNumber}</small>
+        </div>
+        <div>
+          <span>{t('Wildest swing', 'Самый резкий поворот')}</span>
+          <strong className={biggestSwing.change >= 0 ? 'wallet-fact-positive' : 'wallet-fact-negative'}>
+            {biggestSwing.change > 0 ? '+' : ''}{formatValue(biggestSwing.change)}
+          </strong>
+          <small>{playerName(biggestSwing.playerId)} · {handLabel} {biggestSwing.handNumber}</small>
+        </div>
       </div>
     </section>
   );
