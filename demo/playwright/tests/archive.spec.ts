@@ -222,6 +222,7 @@ test('statistics opens the archive and its game replay code starts a bot replay'
   await expect(page.getByTestId('wallet-history-chart')).toBeVisible();
   await expect(page.getByTestId('wallet-series-human-1')).toBeVisible();
   await expect(page.getByTestId('wallet-history-chart')).toContainText('Player stack history');
+  await expect(page.locator('.wallet-history .chart-plot')).toHaveCSS('fill', 'rgb(255, 255, 255)');
   await expect(page.getByTestId('wallet-life-spent')).toContainText('Life spent · active time');
   await expect(page.getByTestId('wallet-life-spent')).toContainText('30 min');
   await expect(page.getByTestId('replay-life-1')).toBeVisible();
