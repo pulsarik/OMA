@@ -120,6 +120,7 @@ test('archive stack history includes human starting and settled stacks only', ()
   const first = dealHand(2, 1, ['Alice', 'Bot'], [false, true], 'ABC123') as DealtHand;
   first.id = 'stack-1';
   first.partyId = 'stack-party';
+  first.created = 1_000;
   first.stage = 'showdown';
   first.players[0].stack = 950;
   first.players[1].stack = 950;
@@ -130,8 +131,11 @@ test('archive stack history includes human starting and settled stacks only', ()
   const second = dealHand(2, 2, ['Alice', 'Bot'], [false, true], 'ABC123') as DealtHand;
   second.id = 'stack-2';
   second.partyId = first.partyId;
+  second.created = 1_000;
   second.handNumber = 2;
   second.stage = 'showdown';
+  second.replayOfHandId = first.id;
+  second.replayCount = 1;
   second.players[0].stack = 950;
   second.players[0].folded = true;
   second.players[1].stack = 850;
@@ -141,11 +145,13 @@ test('archive stack history includes human starting and settled stacks only', ()
   const unfinished = dealHand(2, 3, ['Alice', 'Bot'], [false, true], 'ABC123') as DealtHand;
   unfinished.id = 'stack-3';
   unfinished.partyId = first.partyId;
+  unfinished.created = 1_000;
   unfinished.handNumber = 3;
 
   expect(buildArchiveStackHistory([unfinished, second, first])).toEqual({
     completedHands: 2,
     durationMinutes: 0,
+    replays: [{ handNumber: 2, life: 1 }],
     series: [{
       id: 'human-1',
       name: 'Alice',

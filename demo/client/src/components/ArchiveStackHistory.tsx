@@ -9,6 +9,7 @@ type StackHistory = {
   }>;
   completedHands: number;
   durationMinutes?: number;
+  replays?: Array<{ handNumber: number; life: number }>;
 };
 
 export function ArchiveStackHistory({ apiUrl, partyId, language }: {
@@ -75,6 +76,7 @@ export function ArchiveStackHistory({ apiUrl, partyId, language }: {
         formatValue={formatStack}
         t={(en, ruText) => ru ? ruText : en}
         durationMinutes={history.durationMinutes}
+        replayMarkers={history.replays}
         title={ru ? 'История стека игроков' : 'Player stack history'}
         handLabel={ru ? 'Раздача' : 'Hand'}
         walletLabel={ru ? 'Фишки' : 'Stack'}

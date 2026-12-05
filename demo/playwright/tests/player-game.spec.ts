@@ -86,6 +86,11 @@ for (const viewport of [
     await replay.click();
     await confirmation.getByRole('button', { name: 'OK' }).click();
     await expect(page.getByRole('button', { name: 'Fold', exact: true })).toBeVisible({ timeout: 30_000 });
+    await page.getByRole('button', { name: 'Fold', exact: true }).click();
+    await expect(page.getByRole('tab', { name: 'STATISTICS' })).toBeEnabled({ timeout: 30_000 });
+    await page.getByRole('tab', { name: 'STATISTICS' }).click();
+    await expect(page.getByTestId('replay-life-1')).toBeVisible();
+    await expect(page.getByTestId('wallet-history-chart')).toContainText('Replay lives spent: 1/3');
   });
 }
 

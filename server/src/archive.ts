@@ -13,6 +13,7 @@ export type ArchiveStackHistory = {
   }>;
   completedHands: number;
   durationMinutes: number;
+  replays: Array<{ handNumber: number; life: number }>;
 };
 
 export type ArchiveRow = {
@@ -78,7 +79,7 @@ export function buildArchiveStackHistory(hands: DealtHand[]): ArchiveStackHistor
     (a.handNumber ?? 1) - (b.handNumber ?? 1) || a.created - b.created || a.id.localeCompare(b.id)
   ));
   const firstHand = orderedHands[0];
-  if (!firstHand) return { series: [], completedHands: 0, durationMinutes: 0 };
+  if (!firstHand) return { series: [], completedHands: 0, durationMinutes: 0, replays: [] };
 
   const humanSeats = firstHand.players
     .map((player, seat) => ({ player, seat }))
@@ -110,6 +111,9 @@ export function buildArchiveStackHistory(hands: DealtHand[]): ArchiveStackHistor
     series,
     completedHands: completedHands.length,
     durationMinutes: activeDurationMinutes(orderedHands),
+    replays: completedHands
+      .filter(hand => Boolean(hand.replayOfHandId))
+      .map(hand => ({ handNumber: hand.handNumber ?? 1, life: Math.max(1, hand.replayCount ?? 1) })),
   };
 }
 

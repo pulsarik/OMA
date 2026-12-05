@@ -1855,11 +1855,18 @@ export const PLAYER_PAGE_STYLES = `
   .wallet-history h3 { margin: 0 0 12px; font-size: clamp(18px, 2vw, 24px); letter-spacing: -.025em; }
   .wallet-history-canvas { overflow-x: auto; border-radius: 14px; }
   .wallet-history-canvas > svg { display: block; width: 100%; min-width: 620px; height: auto; color: #475569; font: 12px Inter, ui-sans-serif, system-ui, sans-serif; }
+  .wallet-history-canvas > svg > text { font-variant-numeric: tabular-nums; }
   .wallet-history .chart-plot { fill: #fff; stroke: #dfe9e4; stroke-width: 1; }
-  .wallet-history .chart-grid { stroke: #d5e0da; stroke-width: 1; stroke-dasharray: 3 5; }
-  .wallet-history .chart-line-halo { stroke: #fff; stroke-width: 7; opacity: .94; }
-  .wallet-history .chart-line { stroke-width: 3.5; }
-  .wallet-history .chart-axis-title { fill: #334155; font-weight: 800; }
+  .wallet-history .chart-grid-y { stroke: #d5e0da; stroke-width: 1; stroke-dasharray: 3 5; }
+  .wallet-history .chart-grid-x { stroke: #e6ede9; stroke-width: 1; stroke-dasharray: 2 7; opacity: .58; }
+  .wallet-history .chart-line-halo { stroke: #fff; stroke-width: 8; opacity: .96; }
+  .wallet-history .chart-line { stroke-width: 4; }
+  .wallet-history .chart-axis-title { fill: #334155; font-weight: 800; letter-spacing: .02em; }
+  .wallet-history .chart-replay-marker line { stroke: #c2410c; stroke-width: 2.5; stroke-dasharray: 6 4; opacity: .9; }
+  .wallet-history .chart-replay-marker rect { fill: #fff7ed; stroke: #c2410c; stroke-width: 1.75; }
+  .wallet-history .chart-replay-marker text { fill: #9a3412; font-size: 11px; font-weight: 900; }
+  .wallet-replay-key { display: flex; align-items: center; justify-content: flex-end; gap: 5px; margin-top: 6px; color: #7c2d12; font-size: 12px; }
+  .wallet-replay-key span { color: #dc2626; font-size: 16px; line-height: 1; }
   .wallet-history-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-top: 12px; }
   .wallet-history-facts > div { min-width: 0; display: grid; gap: 2px; padding: 12px 13px; border: 1px solid #dce7e1; border-radius: 12px; background: #ffffffc7; }
   .wallet-history-facts span { color: #64736b; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }

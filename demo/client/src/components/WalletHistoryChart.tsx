@@ -1,5 +1,5 @@
 import React from 'react';
-import { niceWalletScale, type WalletHistorySeries } from '../partyStatistics';
+import { niceWalletScale, type ReplayMarker, type WalletHistorySeries } from '../partyStatistics';
 import { playerSeriesStyle, type PlayerSeriesStyle } from './playerSeriesStyles';
 
 // The dash and marker patterns make the series identifiable without relying on
@@ -43,6 +43,7 @@ type Props = {
   handLabel: string;
   walletLabel: string;
   durationMinutes?: number;
+  replayMarkers?: ReplayMarker[];
   t: (en: string, ru: string) => string;
 };
 
@@ -54,14 +55,16 @@ export function WalletHistoryChart({
   handLabel,
   walletLabel,
   durationMinutes,
+  replayMarkers = [],
   t,
 }: Props) {
+  const gradientId = React.useId().replace(/:/g, '');
   const points = series.flatMap((item) => item.points);
   if (!points.length) return null;
 
   const width = 900;
-  const height = 270;
-  const margin = { top: 22, right: 24, bottom: 48, left: 72 };
+  const height = 340;
+  const margin = { top: 30, right: 28, bottom: 54, left: 82 };
   const plotWidth = width - margin.left - margin.right;
   const plotHeight = height - margin.top - margin.bottom;
   const handNumbers = points.map((point) => point.handNumber);
@@ -103,21 +106,51 @@ export function WalletHistoryChart({
       <h3>{title}</h3>
       <div className="wallet-history-canvas">
         <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={title}>
+          <defs>
+            {series.map((item, index) => {
+              const style = playerSeriesStyle(index);
+              return (
+                <linearGradient key={item.playerId} id={`${gradientId}-${index}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={style.color} stopOpacity=".22" />
+                  <stop offset="100%" stopColor={style.color} stopOpacity=".015" />
+                </linearGradient>
+              );
+            })}
+          </defs>
           <rect x={margin.left} y={margin.top} width={plotWidth} height={plotHeight} rx="12" className="chart-plot" />
           {yTicks.map((tick) => (
             <g key={tick}>
-              <line x1={margin.left} x2={width - margin.right} y1={y(tick)} y2={y(tick)} className="chart-grid" />
+              <line x1={margin.left} x2={width - margin.right} y1={y(tick)} y2={y(tick)} className="chart-grid chart-grid-y" />
               <text x={margin.left - 10} y={y(tick) + 4} textAnchor="end">{formatValue(tick)}</text>
             </g>
           ))}
           {xTicks.map((tick) => (
             <g key={tick}>
-              <line x1={x(tick)} x2={x(tick)} y1={margin.top} y2={height - margin.bottom} className="chart-grid" />
+              <line x1={x(tick)} x2={x(tick)} y1={margin.top} y2={height - margin.bottom} className="chart-grid chart-grid-x" />
               <text x={x(tick)} y={height - margin.bottom + 20} textAnchor="middle">{tick}</text>
             </g>
           ))}
           <text className="chart-axis-title" x={margin.left + plotWidth / 2} y={height - 8} textAnchor="middle">{handLabel}</text>
           <text className="chart-axis-title" transform={`translate(17 ${margin.top + plotHeight / 2}) rotate(-90)`} textAnchor="middle">{walletLabel}</text>
+          {series.map((item, index) => {
+            if (item.points.length < 2) return null;
+            const firstPoint = item.points[0];
+            const lastPoint = item.points[item.points.length - 1];
+            const path = item.points.map((point, pointIndex) => (
+              `${pointIndex ? 'L' : 'M'} ${x(point.handNumber)} ${y(point.wallet)}`
+            )).join(' ');
+            const areaPath = `${path} L ${x(lastPoint.handNumber)} ${y(minWallet)} L ${x(firstPoint.handNumber)} ${y(minWallet)} Z`;
+            return <path key={item.playerId} d={areaPath} fill={`url(#${gradientId}-${index})`} />;
+          })}
+          {replayMarkers.filter(marker => marker.handNumber >= minHand && marker.handNumber <= maxHand).map(marker => (
+            <g key={`${marker.handNumber}-${marker.life}`} className="chart-replay-marker"
+              data-testid={`replay-life-${marker.life}`}>
+              <title>{t(`Replay life ${marker.life} spent at hand ${marker.handNumber}`, `Жизнь ${marker.life} потрачена в раздаче ${marker.handNumber}`)}</title>
+              <line x1={x(marker.handNumber)} x2={x(marker.handNumber)} y1={margin.top} y2={height - margin.bottom} />
+              <rect x={x(marker.handNumber) - 18} y={margin.top + 4} width="36" height="22" rx="11" />
+              <text x={x(marker.handNumber)} y={margin.top + 19} textAnchor="middle">♥ {marker.life}</text>
+            </g>
+          ))}
           {series.map((item, index) => {
             const style = playerSeriesStyle(index);
             const path = item.points.map((point, pointIndex) => (
@@ -156,6 +189,10 @@ export function WalletHistoryChart({
           })}
         </svg>
       </div>
+      {replayMarkers.length ? <div className="wallet-replay-key">
+        <span aria-hidden="true">♥</span>
+        {t('Replay lives spent', 'Потрачено жизней на повтор')}: <strong>{Math.max(...replayMarkers.map(marker => marker.life))}/3</strong>
+      </div> : null}
       <div className="wallet-history-facts" aria-label={t('Party facts', 'Факты партии')}>
         <div data-testid="wallet-life-spent">
           <span>{t('Life spent · active time', 'Жизни потрачено · активное время')}</span>

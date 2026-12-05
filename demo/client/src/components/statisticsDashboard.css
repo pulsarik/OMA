@@ -46,6 +46,9 @@
 .statistics-chart-plot { fill: #fff; stroke: #e7eeea; stroke-width: 1; }
 .statistics-chart-grid { stroke: #dfe7e3; stroke-width: 1; stroke-dasharray: 3 5; }
 .statistics-chart-baseline { stroke: #65756d; stroke-width: 1.25; stroke-dasharray: 7 6; opacity: .48; }
+.statistics-replay-marker line { stroke: #d97706; stroke-width: 1.5; stroke-dasharray: 5 5; opacity: .75; }
+.statistics-replay-marker rect { fill: #fff7ed; stroke: #ea580c; stroke-width: 1.5; }
+.statistics-replay-marker text { fill: #b91c1c; font-size: 11px; font-weight: 800; }
 .statistics-chart-summary { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 4px 8px; font-variant-numeric: tabular-nums; }
 .statistics-chart-summary > div:first-child { display: grid; gap: 1px; }
 .statistics-chart-summary > div:first-child span { color: #69736e; font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
@@ -54,6 +57,8 @@
 .statistics-chart-readout strong { color: #202923; }
 .statistics-chart-control { display: flex; gap: 12px; align-items: center; color: #69736e; font-size: 11px; }
 .statistics-chart-control input { min-width: 0; flex: 1; accent-color: #087f78; height: 30px; cursor: pointer; }
+.statistics-replay-key { display: flex; align-items: center; justify-content: flex-end; gap: 5px; margin-top: 5px; color: #7c2d12; font-size: 11px; }
+.statistics-replay-key span { color: #dc2626; font-size: 15px; line-height: 1; }
 .statistics-chart-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .statistics-chart-facts > div { min-width: 0; display: grid; gap: 2px; padding: 12px; border: 1px solid #e2eae6; border-radius: 12px; background: #ffffffb8; }
 .statistics-chart-facts span { color: #69736e; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }

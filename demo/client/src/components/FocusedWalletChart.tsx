@@ -1,13 +1,14 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { niceWalletScale, type WalletHistorySeries } from '../partyStatistics';
+import { niceWalletScale, type ReplayMarker, type WalletHistorySeries } from '../partyStatistics';
 import { playerSeriesStyle } from './playerSeriesStyles';
 
-export function FocusedWalletChart({ series, selectedPlayerId, playerName, formatValue, durationMinutes, t }: {
+export function FocusedWalletChart({ series, selectedPlayerId, playerName, formatValue, durationMinutes, replayMarkers = [], t }: {
   series: WalletHistorySeries[];
   selectedPlayerId: string;
   playerName: (id: string) => string;
   formatValue: (value: number) => string;
   durationMinutes?: number;
+  replayMarkers?: ReplayMarker[];
   t: (en: string, ru: string) => string;
 }) {
   const container = useRef<HTMLDivElement>(null);
@@ -113,6 +114,15 @@ export function FocusedWalletChart({ series, selectedPlayerId, playerName, forma
         <line x1={left} x2={width - right} y1={y(firstPoint.wallet)} y2={y(firstPoint.wallet)} className="statistics-chart-baseline" />
         {xTicks.map(hand => <text key={hand} x={x(hand)} y={height - bottom + 22} textAnchor="middle">{hand}</text>)}
         <text x={left + plotWidth / 2} y={height - 3} textAnchor="middle">{t('Hand', 'Раздача')}</text>
+        {replayMarkers.filter(marker => marker.handNumber >= minHand && marker.handNumber <= maxHand).map(marker => (
+          <g key={`${marker.handNumber}-${marker.life}`} className="statistics-replay-marker"
+            data-testid={`replay-life-${marker.life}`}>
+            <title>{t(`Replay life ${marker.life} spent at hand ${marker.handNumber}`, `Жизнь ${marker.life} потрачена в раздаче ${marker.handNumber}`)}</title>
+            <line x1={x(marker.handNumber)} x2={x(marker.handNumber)} y1={top} y2={height - bottom} />
+            <rect x={x(marker.handNumber) - 18} y={top + 4} width="36" height="22" rx="11" />
+            <text x={x(marker.handNumber)} y={top + 19} textAnchor="middle">♥ {marker.life}</text>
+          </g>
+        ))}
         <path d={selectedArea} fill={`url(#${gradientId})`} pointerEvents="none" />
         {ordered.map(({ item, index }) => {
           const active = item.playerId === selectedPlayerId;
@@ -137,6 +147,10 @@ export function FocusedWalletChart({ series, selectedPlayerId, playerName, forma
           aria-valuetext={`${t('Hand', 'Раздача')} ${point.handNumber}, ${t('Stack', 'Стек')} ${formatValue(point.wallet)}`}
           onChange={event => setInspectedHand(selected.points[Number(event.target.value)].handNumber)} />
       </label>
+      {replayMarkers.length ? <div className="statistics-replay-key">
+        <span aria-hidden="true">♥</span>
+        {t('Replay lives spent', 'Потрачено жизней на повтор')}: <strong>{Math.max(...replayMarkers.map(marker => marker.life))}/3</strong>
+      </div> : null}
       <div className="statistics-chart-facts" aria-label={t('Party facts', 'Факты партии')}>
         <div data-testid="statistics-life-spent">
           <span>{t('Life spent · active time', 'Жизни потрачено · активное время')}</span>
