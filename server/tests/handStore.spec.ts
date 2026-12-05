@@ -200,11 +200,11 @@ test('analytics reports completed parties and cookie client win rate', async () 
   });
 });
 
-test('analytics aggregates a stable player cookie even when the display name changes', async () => {
+test('analytics separates names within the same stable player cookie', async () => {
   const store = new HandStore(':memory:');
-  for (const [partyId, stack, at] of [
-    ['party-a', 200, 1_000],
-    ['party-b', 0, 2_000],
+  for (const [partyId, playerName, stack, at] of [
+    ['party-a', 'You', 200, 1_000],
+    ['party-b', 'yes table', 0, 2_000],
   ] as const) {
     await store.saveHand({
       id: partyId, partyId, handNumber: 1, stage: 'showdown',
@@ -212,16 +212,25 @@ test('analytics aggregates a stable player cookie even when the display name cha
     });
     await store.recordAnalyticsVisit({
       partyId, handId: partyId, playerId: 'player-1',
-      clientCookie: 'stable-player-id', ip: '1.1.1.1',
+      clientCookie: 'stable-player-id', playerName, ip: '1.1.1.1',
     }, at);
   }
 
   const accesses = (await store.getAnalyticsStats()).accesses;
-  expect(accesses).toHaveLength(1);
-  expect(accesses[0]).toMatchObject({ clientCookie: 'stable-player-id', gamesPlayed: 2, winPercent: 50 });
+  expect(accesses).toHaveLength(2);
+  expect(accesses).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      clientCookie: 'stable-player-id', playerName: 'You', dealsPlayed: 1,
+      gamesPlayed: 1, winPercent: 100,
+    }),
+    expect.objectContaining({
+      clientCookie: 'stable-player-id', playerName: 'yes table', dealsPlayed: 1,
+      gamesPlayed: 1, winPercent: 0,
+    }),
+  ]));
 });
 
-test('analytics keeps one access row when screen parameters or player name change', async () => {
+test('analytics separates names while retaining latest screen data per name', async () => {
   const store = new HandStore(':memory:');
   const baseVisit = {
     partyId: 'party-1', handId: 'hand-1', playerId: 'player-1',
@@ -238,13 +247,35 @@ test('analytics keeps one access row when screen parameters or player name chang
   }, 2_000);
 
   const accesses = (await store.getAnalyticsStats()).accesses;
-  expect(accesses).toHaveLength(1);
-  expect(accesses[0]).toMatchObject({
+  expect(accesses).toHaveLength(2);
+  expect(accesses).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      clientCookie: 'stable-player-id',
+      playerName: 'Bob',
+      screenWidth: 2048,
+      screenHeight: 1153,
+    }),
+    expect.objectContaining({
+      clientCookie: 'stable-player-id',
+      playerName: 'Robert',
+      screenWidth: 1536,
+      screenHeight: 960,
+    }),
+  ]));
+});
+
+test('analytics normalizes case and whitespace in player names', async () => {
+  const store = new HandStore(':memory:');
+  const visit = {
+    partyId: 'party-1', handId: 'hand-1', playerId: 'player-1',
     clientCookie: 'stable-player-id',
-    playerName: 'Robert',
-    screenWidth: 1536,
-    screenHeight: 960,
-  });
+  };
+  await store.recordAnalyticsVisit({ ...visit, playerName: '  Yes   Table ' }, 1_000);
+  await store.recordAnalyticsVisit({ ...visit, playerName: 'yes table' }, 2_000);
+
+  const accesses = (await store.getAnalyticsStats()).accesses;
+  expect(accesses).toHaveLength(1);
+  expect(accesses[0]).toMatchObject({ playerName: 'yes table', visitDays: 1 });
 });
 
 test('analytics keeps one access row when cookie metadata changes', async () => {

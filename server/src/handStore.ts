@@ -309,8 +309,18 @@ export default class HandStore {
   }
 
   private analyticsAccessKey(visit: Record<string, any>) {
-    if (visit.clientCookie) return `cookie:${visit.clientCookie}`;
-    return `legacy:${visit.ip ?? ''}|${visit.userAgent ?? ''}|${visit.deviceType ?? ''}|${visit.platform ?? ''}`;
+    const playerName = typeof visit.playerName === 'string'
+      ? visit.playerName.trim().replace(/\s+/g, ' ').toLowerCase()
+      : '';
+    if (visit.clientCookie) return JSON.stringify(['cookie', visit.clientCookie, playerName]);
+    return JSON.stringify([
+      'legacy',
+      visit.ip ?? '',
+      visit.userAgent ?? '',
+      visit.deviceType ?? '',
+      visit.platform ?? '',
+      playerName,
+    ]);
   }
 
   private async updateAnalyticsAccess(db: Database<sqlite3.Database, sqlite3.Statement>, visit: Record<string, any>,
@@ -498,7 +508,7 @@ export default class HandStore {
     const migration = await db.get<{ value: string }>(
       "SELECT value FROM analytics_aggregate_meta WHERE key = 'version'",
     );
-    if (migration?.value === '1') return;
+    if (migration?.value === '2') return;
 
     await db.exec(`DELETE FROM analytics_access_rollups;
       DELETE FROM analytics_access_days;
@@ -541,7 +551,7 @@ export default class HandStore {
       afterVisitId = visits[visits.length - 1].id;
     }
 
-    await db.run(`INSERT INTO analytics_aggregate_meta(key, value) VALUES('version', '1')
+    await db.run(`INSERT INTO analytics_aggregate_meta(key, value) VALUES('version', '2')
       ON CONFLICT(key) DO UPDATE SET value = excluded.value`);
   }
 
