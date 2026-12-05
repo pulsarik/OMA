@@ -1,5 +1,5 @@
 import React from 'react';
-import type { WalletHistorySeries } from '../partyStatistics';
+import { niceWalletScale, type WalletHistorySeries } from '../partyStatistics';
 import { playerSeriesStyle, type PlayerSeriesStyle } from './playerSeriesStyles';
 
 // The dash and marker patterns make the series identifiable without relying on
@@ -68,20 +68,16 @@ export function WalletHistoryChart({
   const wallets = points.map((point) => point.wallet);
   const minHand = Math.min(...handNumbers);
   const maxHand = Math.max(...handNumbers);
-  const rawMinWallet = Math.min(...wallets);
-  const rawMaxWallet = Math.max(...wallets);
-  const walletRange = Math.max(1, rawMaxWallet - rawMinWallet);
-  const minWallet = Math.max(0, rawMinWallet - walletRange * 0.08);
-  const maxWallet = rawMaxWallet + walletRange * 0.08;
+  const walletScale = niceWalletScale(wallets);
+  const minWallet = walletScale.min;
+  const maxWallet = walletScale.max;
   const x = (handNumber: number) => margin.left + (
     ((handNumber - minHand) / Math.max(1, maxHand - minHand)) * plotWidth
   );
   const y = (wallet: number) => margin.top + (
     ((maxWallet - wallet) / Math.max(1, maxWallet - minWallet)) * plotHeight
   );
-  const yTicks = Array.from({ length: 5 }, (_, index) => (
-    minWallet + ((maxWallet - minWallet) * index) / 4
-  ));
+  const yTicks = walletScale.ticks;
   const distinctHands = [...new Set(handNumbers)].sort((a, b) => a - b);
   const xTickStep = Math.max(1, Math.ceil(distinctHands.length / 8));
   const xTicks = distinctHands.filter((_, index) => (

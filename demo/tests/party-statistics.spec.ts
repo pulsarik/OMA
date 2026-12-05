@@ -5,8 +5,27 @@ import {
   buildWalletHistory,
   countPlayerCombinations,
   missedHighCount,
+  niceWalletScale,
   type StatisticsHand,
 } from '../client/src/partyStatistics';
+
+test('builds readable chart scales with round vertical ticks', () => {
+  expect(niceWalletScale([0, 6000])).toEqual({
+    min: 0,
+    max: 8000,
+    ticks: [0, 2000, 4000, 6000, 8000],
+  });
+  expect(niceWalletScale([998, 1002])).toEqual({
+    min: 996,
+    max: 1004,
+    ticks: [996, 998, 1000, 1002, 1004],
+  });
+  expect(niceWalletScale([1000])).toEqual({
+    min: 980,
+    max: 1020,
+    ticks: [980, 990, 1000, 1010, 1020],
+  });
+});
 
 const hands: StatisticsHand[] = [
   {

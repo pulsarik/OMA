@@ -110,6 +110,30 @@ export type WalletHistorySeries = {
   points: Array<{ handNumber: number; wallet: number }>;
 };
 
+export function niceWalletScale(values: number[], targetTickCount = 5) {
+  if (!values.length) return { min: 0, max: 1, ticks: [0, 1] };
+  const rawMin = Math.min(...values);
+  const rawMax = Math.max(...values);
+  const difference = rawMax - rawMin;
+  const displayRange = difference || Math.max(1, Math.abs(rawMax) * .04);
+  const paddedMin = difference
+    ? (rawMin >= 0 ? Math.max(0, rawMin - displayRange * .08) : rawMin - displayRange * .08)
+    : Math.max(0, rawMin - displayRange / 2);
+  const paddedMax = difference ? rawMax + displayRange * .08 : rawMax + displayRange / 2;
+  const roughStep = Math.max(Number.EPSILON, (paddedMax - paddedMin) / Math.max(1, targetTickCount - 1));
+  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
+  const fraction = roughStep / magnitude;
+  const niceFraction = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 2.5 ? 2.5 : fraction <= 5 ? 5 : 10;
+  const step = niceFraction * magnitude;
+  const min = rawMin >= 0 ? Math.max(0, Math.floor(paddedMin / step) * step) : Math.floor(paddedMin / step) * step;
+  const max = Math.ceil(paddedMax / step) * step;
+  const precision = Math.max(0, -Math.floor(Math.log10(step)) + 2);
+  const ticks = Array.from({ length: Math.round((max - min) / step) + 1 }, (_, index) => (
+    Number((min + step * index).toFixed(precision))
+  ));
+  return { min, max, ticks };
+}
+
 export function aggressiveHandPercent(playerId: string, hands: StatisticsHand[]) {
   const participatedHands = hands.filter((hand) => (
     hand.players.some((player) => player.id === playerId && player.participated)

@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import type { WalletHistorySeries } from '../partyStatistics';
+import { niceWalletScale, type WalletHistorySeries } from '../partyStatistics';
 import { playerSeriesStyle } from './playerSeriesStyles';
 
 export function FocusedWalletChart({ series, selectedPlayerId, playerName, formatValue, durationMinutes, t }: {
@@ -29,11 +29,9 @@ export function FocusedWalletChart({ series, selectedPlayerId, playerName, forma
   const minHand = hands[0];
   const maxHand = hands[hands.length - 1];
   const wallets = points.map(point => point.wallet);
-  const rawMin = Math.min(...wallets);
-  const rawMax = Math.max(...wallets);
-  const padding = Math.max(1, rawMax - rawMin) * .08;
-  const minWallet = rawMin >= 0 ? Math.max(0, rawMin - padding) : rawMin - padding;
-  const maxWallet = rawMax + padding;
+  const walletScale = niceWalletScale(wallets);
+  const minWallet = walletScale.min;
+  const maxWallet = walletScale.max;
   const height = 270;
   const left = 64;
   const right = 18;
@@ -106,13 +104,12 @@ export function FocusedWalletChart({ series, selectedPlayerId, playerName, forma
           </filter>
         </defs>
         <rect x={left} y={top} width={plotWidth} height={plotHeight} rx="12" className="statistics-chart-plot" />
-        {Array.from({ length: 5 }, (_, index) => {
-          const tick = minWallet + (maxWallet - minWallet) * index / 4;
-          return <g key={index}>
+        {walletScale.ticks.map(tick => (
+          <g key={tick}>
             <line x1={left} x2={width - right} y1={y(tick)} y2={y(tick)} className="statistics-chart-grid" />
-            <text x={left - 10} y={y(tick) + 4} textAnchor="end">{formatValue(Math.round(tick))}</text>
-          </g>;
-        })}
+            <text x={left - 10} y={y(tick) + 4} textAnchor="end">{formatValue(tick)}</text>
+          </g>
+        ))}
         <line x1={left} x2={width - right} y1={y(firstPoint.wallet)} y2={y(firstPoint.wallet)} className="statistics-chart-baseline" />
         {xTicks.map(hand => <text key={hand} x={x(hand)} y={height - bottom + 22} textAnchor="middle">{hand}</text>)}
         <text x={left + plotWidth / 2} y={height - 3} textAnchor="middle">{t('Hand', 'Раздача')}</text>
