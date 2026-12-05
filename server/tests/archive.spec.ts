@@ -145,6 +145,7 @@ test('archive stack history includes human starting and settled stacks only', ()
 
   expect(buildArchiveStackHistory([unfinished, second, first])).toEqual({
     completedHands: 2,
+    durationMinutes: 0,
     series: [{
       id: 'human-1',
       name: 'Alice',

@@ -12,6 +12,7 @@ export type ArchiveStackHistory = {
     points: Array<{ handNumber: number; stack: number }>;
   }>;
   completedHands: number;
+  durationMinutes: number;
 };
 
 export type ArchiveRow = {
@@ -77,7 +78,7 @@ export function buildArchiveStackHistory(hands: DealtHand[]): ArchiveStackHistor
     (a.handNumber ?? 1) - (b.handNumber ?? 1) || a.created - b.created || a.id.localeCompare(b.id)
   ));
   const firstHand = orderedHands[0];
-  if (!firstHand) return { series: [], completedHands: 0 };
+  if (!firstHand) return { series: [], completedHands: 0, durationMinutes: 0 };
 
   const humanSeats = firstHand.players
     .map((player, seat) => ({ player, seat }))
@@ -105,14 +106,18 @@ export function buildArchiveStackHistory(hands: DealtHand[]): ArchiveStackHistor
     };
   });
 
-  return { series, completedHands: completedHands.length };
+  return {
+    series,
+    completedHands: completedHands.length,
+    durationMinutes: activeDurationMinutes(orderedHands),
+  };
 }
 
 export function archiveCacheSignature(hands: { id: string }[]) {
   return `archive-v2:${hands.map(hand => hand.id).join('|')}`;
 }
 
-function activeDurationMinutes(hands: DealtHand[]) {
+export function activeDurationMinutes(hands: DealtHand[]) {
   const activityTimes = hands
     .flatMap(hand => [hand.created, ...(hand.actions ?? []).map(action => action.at)])
     .sort((a, b) => a - b);

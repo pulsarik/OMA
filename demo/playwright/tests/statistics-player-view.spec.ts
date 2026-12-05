@@ -46,7 +46,7 @@ test('player statistics select players and remain the only presentation', async 
   await expect(page.getByTestId('statistics-player-detail')).toHaveAttribute('data-player-id', 'P1');
   await expect(page.getByTestId('statistics-select-P1')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('bot-style-P2')).toHaveCount(0);
-  await expect(page.getByTestId('statistics-life-spent')).toContainText('Life spent · estimate');
+  await expect(page.getByTestId('statistics-life-spent')).toContainText('Life spent · active time');
   await expect(page.getByTestId('statistics-life-spent')).toContainText('1 hand lived through');
 
   const readValues = () => page.getByTestId('party-statistics').locator('[data-testid]').evaluateAll(elements => (

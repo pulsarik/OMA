@@ -64,7 +64,7 @@ import { CommentaryService } from './commentary/service';
 import { commentaryLog } from './commentary/diagnostics';
 import { createCommentaryEvent } from './commentary/events';
 import { commentaryPreference, CommentaryPreference } from './commentary/types';
-import { buildArchiveStackHistory } from './archive';
+import { activeDurationMinutes, buildArchiveStackHistory } from './archive';
 import {
   ConnectionContext,
   receivesHandUpdate,
@@ -592,6 +592,7 @@ async function computePartyScore(hand: any) {
       partyRestarted: Boolean(partyHand.partyRestarted),
       stage: partyHand.stage,
       replayOfHandId: partyHand.replayOfHandId,
+      durationMinutes: activeDurationMinutes([partyHand]),
       players: partyHand.players.map((player: any) => {
         const resultPlayer = result?.players.find((candidate: any) => candidate.id === player.id);
         return {

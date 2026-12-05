@@ -26,6 +26,7 @@ export type StatisticsDashboardProps = {
   walletHistory: WalletHistorySeries[];
   currentPlayerId?: string;
   completedHands: number;
+  durationMinutes?: number;
   replayCode?: string;
   isReplay?: boolean;
   isFinal: boolean;
@@ -62,7 +63,7 @@ function Metric({ label, value, testId, percent, tone, help }: {
 }
 
 export function StatisticsDashboard({
-  metrics, walletHistory, currentPlayerId, completedHands, replayCode, isReplay, isFinal,
+  metrics, walletHistory, currentPlayerId, completedHands, durationMinutes, replayCode, isReplay, isFinal,
   playerName, formatValue, t,
 }: StatisticsDashboardProps) {
   const [selection, setSelection] = useState(currentPlayerId);
@@ -139,7 +140,7 @@ export function StatisticsDashboard({
                   </div>
                 </div>
                 <FocusedWalletChart series={walletHistory} selectedPlayerId={player.id}
-                  playerName={playerName} formatValue={formatValue} t={t} />
+                  playerName={playerName} formatValue={formatValue} durationMinutes={durationMinutes} t={t} />
               </> : <p className="statistics-empty" role="status">{t('Wallet history will appear after the first completed hand.', 'История кошелька появится после первой завершённой раздачи.')}</p>}
             </section>
 

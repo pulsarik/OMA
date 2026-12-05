@@ -1,5 +1,6 @@
 export type StatisticsHand = {
   handNumber: number;
+  durationMinutes?: number;
   players: Array<{
     id: string;
     participated: boolean;

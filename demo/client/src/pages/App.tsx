@@ -275,6 +275,7 @@ type PartyScore = {
     id: string;
     handCode?: string;
     handNumber: number;
+    durationMinutes?: number;
     stage: string;
     replayOfHandId?: string;
     partyRestarted?: boolean;
@@ -2692,10 +2693,11 @@ function PartyStatistics({ score, players, currentPlayerId, isFinal }: {
         botStyle: player.isBot ? player.botStyle : undefined,
       };
     });
-    return { completedHands, walletHistory, metrics };
+    const durationMinutes = completedHands.reduce((total, hand) => total + (hand.durationMinutes ?? 0), 0);
+    return { completedHands, walletHistory, metrics, durationMinutes };
   }, [score, players, statisticsScope]);
   if (!statistics) return null;
-  const { completedHands, walletHistory, metrics } = statistics;
+  const { completedHands, walletHistory, metrics, durationMinutes } = statistics;
 
   return (
     <>
@@ -2708,6 +2710,7 @@ function PartyStatistics({ score, players, currentPlayerId, isFinal }: {
       walletHistory={walletHistory}
       currentPlayerId={currentPlayerId}
       completedHands={completedHands.length}
+      durationMinutes={durationMinutes}
       replayCode={score.replayCode}
       isReplay={score.isReplay}
       isFinal={isFinal}
@@ -2738,6 +2741,7 @@ function PartyStatistics({ score, players, currentPlayerId, isFinal }: {
         playerName={(playerId) => playerLabel(players, playerId)}
         formatValue={formatPoints}
         t={ui}
+        durationMinutes={durationMinutes}
         title={ui('Wallet history', 'История кошелька')}
         handLabel={ui('Hand', 'Раздача')}
         walletLabel={ui('Wallet', 'Кошелек')}

@@ -42,6 +42,7 @@ type Props = {
   title: string;
   handLabel: string;
   walletLabel: string;
+  durationMinutes?: number;
   t: (en: string, ru: string) => string;
 };
 
@@ -52,6 +53,7 @@ export function WalletHistoryChart({
   title,
   handLabel,
   walletLabel,
+  durationMinutes,
   t,
 }: Props) {
   const points = series.flatMap((item) => item.points);
@@ -86,10 +88,10 @@ export function WalletHistoryChart({
     index % xTickStep === 0 || index === distinctHands.length - 1
   ));
   const handsPlayed = Math.max(0, distinctHands.length - 1);
-  const estimatedMinutes = handsPlayed * 2;
-  const lifeSpent = estimatedMinutes >= 60
-    ? `${Math.floor(estimatedMinutes / 60)} ${t('h', 'ч')} ${estimatedMinutes % 60 ? `${estimatedMinutes % 60} ${t('min', 'мин')}` : ''}`.trim()
-    : `${estimatedMinutes} ${t('min', 'мин')}`;
+  const roundedMinutes = durationMinutes && durationMinutes > 0 ? Math.max(1, Math.round(durationMinutes)) : 0;
+  const lifeSpent = roundedMinutes >= 60
+    ? `${Math.floor(roundedMinutes / 60)} ${t('h', 'ч')} ${roundedMinutes % 60 ? `${roundedMinutes % 60} ${t('min', 'мин')}` : ''}`.trim()
+    : roundedMinutes > 0 ? `${roundedMinutes} ${t('min', 'мин')}` : t('Not recorded', 'Нет данных');
   const peak = series.flatMap(item => item.points.map(point => ({ ...point, playerId: item.playerId })))
     .reduce((best, point) => point.wallet > best.wallet ? point : best);
   const swings = series.flatMap(item => item.points.slice(1).map((point, index) => ({
@@ -160,8 +162,8 @@ export function WalletHistoryChart({
       </div>
       <div className="wallet-history-facts" aria-label={t('Party facts', 'Факты партии')}>
         <div data-testid="wallet-life-spent">
-          <span>{t('Life spent · estimate', 'Жизни потрачено · оценка')}</span>
-          <strong>≈ {lifeSpent}</strong>
+          <span>{t('Life spent · active time', 'Жизни потрачено · активное время')}</span>
+          <strong>{lifeSpent}</strong>
         </div>
         <div>
           <span>{t('Hands survived', 'Раздач прожито')}</span>

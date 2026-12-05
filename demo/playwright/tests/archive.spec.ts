@@ -78,6 +78,7 @@ test('statistics opens the archive and its game replay code starts a bot replay'
     stackRequests.push(route.request().url());
     return route.fulfill({ json: {
       completedHands: 3,
+      durationMinutes: 30,
       series: [{
         id: 'human-1', name: 'Alice',
         points: [
@@ -220,8 +221,8 @@ test('statistics opens the archive and its game replay code starts a bot replay'
   await expect(page.getByTestId('wallet-history-chart')).toBeVisible();
   await expect(page.getByTestId('wallet-series-human-1')).toBeVisible();
   await expect(page.getByTestId('wallet-history-chart')).toContainText('Player stack history');
-  await expect(page.getByTestId('wallet-life-spent')).toContainText('Life spent · estimate');
-  await expect(page.getByTestId('wallet-life-spent')).toContainText('≈ 6 min');
+  await expect(page.getByTestId('wallet-life-spent')).toContainText('Life spent · active time');
+  await expect(page.getByTestId('wallet-life-spent')).toContainText('30 min');
   await expect(page.getByText('Stack after each completed hand (3).')).toBeVisible();
   expect(stackRequests).toHaveLength(1);
   await firstGameRow.getByRole('button', { name: 'Hide', exact: true }).click();

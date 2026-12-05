@@ -2,11 +2,12 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import type { WalletHistorySeries } from '../partyStatistics';
 import { playerSeriesStyle } from './playerSeriesStyles';
 
-export function FocusedWalletChart({ series, selectedPlayerId, playerName, formatValue, t }: {
+export function FocusedWalletChart({ series, selectedPlayerId, playerName, formatValue, durationMinutes, t }: {
   series: WalletHistorySeries[];
   selectedPlayerId: string;
   playerName: (id: string) => string;
   formatValue: (value: number) => string;
+  durationMinutes?: number;
   t: (en: string, ru: string) => string;
 }) {
   const container = useRef<HTMLDivElement>(null);
@@ -61,10 +62,10 @@ export function FocusedWalletChart({ series, selectedPlayerId, playerName, forma
     { handNumber: firstPoint.handNumber, change: 0 });
   const peak = selectedPoints.reduce((best, entry) => entry.wallet > best.wallet ? entry : best, firstPoint);
   const handsPlayed = Math.max(0, selectedPoints.length - 1);
-  const estimatedMinutes = handsPlayed * 2;
-  const lifeSpent = estimatedMinutes >= 60
-    ? `${Math.floor(estimatedMinutes / 60)} ${t('h', 'ч')} ${estimatedMinutes % 60 ? `${estimatedMinutes % 60} ${t('min', 'мин')}` : ''}`.trim()
-    : `${estimatedMinutes} ${t('min', 'мин')}`;
+  const roundedMinutes = durationMinutes && durationMinutes > 0 ? Math.max(1, Math.round(durationMinutes)) : 0;
+  const lifeSpent = roundedMinutes >= 60
+    ? `${Math.floor(roundedMinutes / 60)} ${t('h', 'ч')} ${roundedMinutes % 60 ? `${roundedMinutes % 60} ${t('min', 'мин')}` : ''}`.trim()
+    : roundedMinutes > 0 ? `${roundedMinutes} ${t('min', 'мин')}` : t('Not recorded', 'Нет данных');
   const selectedLine = selectedPoints.map((entry, index) => `${index ? 'L' : 'M'} ${x(entry.handNumber)} ${y(entry.wallet)}`).join(' ');
   const selectedArea = `${selectedLine} L ${x(lastPoint.handNumber)} ${height - bottom} L ${x(firstPoint.handNumber)} ${height - bottom} Z`;
   const netResult = lastPoint.wallet - firstPoint.wallet;
@@ -141,8 +142,8 @@ export function FocusedWalletChart({ series, selectedPlayerId, playerName, forma
       </label>
       <div className="statistics-chart-facts" aria-label={t('Party facts', 'Факты партии')}>
         <div data-testid="statistics-life-spent">
-          <span>{t('Life spent · estimate', 'Жизни потрачено · оценка')}</span>
-          <strong>≈ {lifeSpent}</strong>
+          <span>{t('Life spent · active time', 'Жизни потрачено · активное время')}</span>
+          <strong>{lifeSpent}</strong>
           <small>{handsPlayed} {t(handsPlayed === 1 ? 'hand lived through' : 'hands lived through', 'раздач прожито')}</small>
         </div>
         <div>
