@@ -90,7 +90,8 @@ for (const viewport of [
     await expect(page.getByRole('tab', { name: 'STATISTICS' })).toBeEnabled({ timeout: 30_000 });
     await page.getByRole('tab', { name: 'STATISTICS' }).click();
     await expect(page.getByTestId('replay-life-1')).toBeVisible();
-    await expect(page.getByTestId('wallet-history-chart')).toContainText('Replay lives spent: 1/3');
+    await expect(page.getByTestId('wallet-history-chart')).toContainText('Replay lives spent');
+    await expect(page.getByTestId('wallet-history-chart')).not.toContainText('1/3');
   });
 }
 

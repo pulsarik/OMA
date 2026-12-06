@@ -111,6 +111,7 @@ export type WalletHistorySeries = {
 };
 
 export type ReplayMarker = { handNumber: number; life: number };
+export type PartyBoundaryMarker = { handNumber: number };
 
 export function niceWalletScale(values: number[], targetTickCount = 5) {
   if (!values.length) return { min: 0, max: 1, ticks: [0, 1] };

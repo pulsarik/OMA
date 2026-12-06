@@ -1,5 +1,5 @@
 import React from 'react';
-import { niceWalletScale, type ReplayMarker, type WalletHistorySeries } from '../partyStatistics';
+import { niceWalletScale, type PartyBoundaryMarker, type ReplayMarker, type WalletHistorySeries } from '../partyStatistics';
 import { playerSeriesStyle, type PlayerSeriesStyle } from './playerSeriesStyles';
 
 // The dash and marker patterns make the series identifiable without relying on
@@ -44,6 +44,7 @@ type Props = {
   walletLabel: string;
   durationMinutes?: number;
   replayMarkers?: ReplayMarker[];
+  partyBoundaryMarkers?: PartyBoundaryMarker[];
   t: (en: string, ru: string) => string;
 };
 
@@ -56,6 +57,7 @@ export function WalletHistoryChart({
   walletLabel,
   durationMinutes,
   replayMarkers = [],
+  partyBoundaryMarkers = [],
   t,
 }: Props) {
   const gradientId = React.useId().replace(/:/g, '');
@@ -142,6 +144,12 @@ export function WalletHistoryChart({
             const areaPath = `${path} L ${x(lastPoint.handNumber)} ${y(minWallet)} L ${x(firstPoint.handNumber)} ${y(minWallet)} Z`;
             return <path key={item.playerId} d={areaPath} fill={`url(#${gradientId}-${index})`} />;
           })}
+          {partyBoundaryMarkers.filter(marker => marker.handNumber >= minHand && marker.handNumber <= maxHand).map(marker => (
+            <g key={`party-${marker.handNumber}`} className="chart-party-boundary" data-testid="wallet-party-boundary">
+              <title>{t(`New party at hand ${marker.handNumber}`, `Новая партия в раздаче ${marker.handNumber}`)}</title>
+              <line x1={x(marker.handNumber)} x2={x(marker.handNumber)} y1={margin.top} y2={height - margin.bottom} />
+            </g>
+          ))}
           {replayMarkers.filter(marker => marker.handNumber >= minHand && marker.handNumber <= maxHand).map(marker => (
             <g key={`${marker.handNumber}-${marker.life}`} className="chart-replay-marker"
               data-testid={`replay-life-${marker.life}`}>
@@ -191,7 +199,7 @@ export function WalletHistoryChart({
       </div>
       {replayMarkers.length ? <div className="wallet-replay-key">
         <span aria-hidden="true">♥</span>
-        {t('Replay lives spent', 'Потрачено жизней на повтор')}: <strong>{Math.max(...replayMarkers.map(marker => marker.life))}/3</strong>
+        {t('Replay lives spent', 'Потрачено жизней на повтор')}
       </div> : null}
       <div className="wallet-history-facts" aria-label={t('Party facts', 'Факты партии')}>
         <div data-testid="wallet-life-spent">

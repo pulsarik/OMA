@@ -2698,10 +2698,13 @@ function PartyStatistics({ score, players, currentPlayerId, isFinal }: {
     const replayMarkers = completedHands
       .filter(hand => Boolean(hand.replayOfHandId))
       .map(hand => ({ handNumber: hand.handNumber, life: Math.max(1, hand.replayCount ?? 1) }));
-    return { completedHands, walletHistory, metrics, durationMinutes, replayMarkers };
+    const partyBoundaryMarkers = statisticsScope === 'all'
+      ? completedHands.filter(hand => Boolean(hand.partyRestarted)).map(hand => ({ handNumber: hand.handNumber }))
+      : [];
+    return { completedHands, walletHistory, metrics, durationMinutes, replayMarkers, partyBoundaryMarkers };
   }, [score, players, statisticsScope]);
   if (!statistics) return null;
-  const { completedHands, walletHistory, metrics, durationMinutes, replayMarkers } = statistics;
+  const { completedHands, walletHistory, metrics, durationMinutes, replayMarkers, partyBoundaryMarkers } = statistics;
 
   return (
     <>
@@ -2716,6 +2719,7 @@ function PartyStatistics({ score, players, currentPlayerId, isFinal }: {
       completedHands={completedHands.length}
       durationMinutes={durationMinutes}
       replayMarkers={replayMarkers}
+      partyBoundaryMarkers={partyBoundaryMarkers}
       replayCode={score.replayCode}
       isReplay={score.isReplay}
       isFinal={isFinal}
@@ -2748,6 +2752,7 @@ function PartyStatistics({ score, players, currentPlayerId, isFinal }: {
         t={ui}
         durationMinutes={durationMinutes}
         replayMarkers={replayMarkers}
+        partyBoundaryMarkers={partyBoundaryMarkers}
         title={ui('Wallet history', 'История кошелька')}
         handLabel={ui('Hand', 'Раздача')}
         walletLabel={ui('Wallet', 'Кошелек')}

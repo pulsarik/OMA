@@ -1,14 +1,15 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { niceWalletScale, type ReplayMarker, type WalletHistorySeries } from '../partyStatistics';
+import { niceWalletScale, type PartyBoundaryMarker, type ReplayMarker, type WalletHistorySeries } from '../partyStatistics';
 import { playerSeriesStyle } from './playerSeriesStyles';
 
-export function FocusedWalletChart({ series, selectedPlayerId, playerName, formatValue, durationMinutes, replayMarkers = [], t }: {
+export function FocusedWalletChart({ series, selectedPlayerId, playerName, formatValue, durationMinutes, replayMarkers = [], partyBoundaryMarkers = [], t }: {
   series: WalletHistorySeries[];
   selectedPlayerId: string;
   playerName: (id: string) => string;
   formatValue: (value: number) => string;
   durationMinutes?: number;
   replayMarkers?: ReplayMarker[];
+  partyBoundaryMarkers?: PartyBoundaryMarker[];
   t: (en: string, ru: string) => string;
 }) {
   const container = useRef<HTMLDivElement>(null);
@@ -114,6 +115,12 @@ export function FocusedWalletChart({ series, selectedPlayerId, playerName, forma
         <line x1={left} x2={width - right} y1={y(firstPoint.wallet)} y2={y(firstPoint.wallet)} className="statistics-chart-baseline" />
         {xTicks.map(hand => <text key={hand} x={x(hand)} y={height - bottom + 22} textAnchor="middle">{hand}</text>)}
         <text x={left + plotWidth / 2} y={height - 3} textAnchor="middle">{t('Hand', 'Раздача')}</text>
+        {partyBoundaryMarkers.filter(marker => marker.handNumber >= minHand && marker.handNumber <= maxHand).map(marker => (
+          <g key={`party-${marker.handNumber}`} className="statistics-party-boundary" data-testid="statistics-party-boundary">
+            <title>{t(`New party at hand ${marker.handNumber}`, `Новая партия в раздаче ${marker.handNumber}`)}</title>
+            <line x1={x(marker.handNumber)} x2={x(marker.handNumber)} y1={top} y2={height - bottom} />
+          </g>
+        ))}
         {replayMarkers.filter(marker => marker.handNumber >= minHand && marker.handNumber <= maxHand).map(marker => (
           <g key={`${marker.handNumber}-${marker.life}`} className="statistics-replay-marker"
             data-testid={`replay-life-${marker.life}`}>
@@ -149,7 +156,7 @@ export function FocusedWalletChart({ series, selectedPlayerId, playerName, forma
       </label>
       {replayMarkers.length ? <div className="statistics-replay-key">
         <span aria-hidden="true">♥</span>
-        {t('Replay lives spent', 'Потрачено жизней на повтор')}: <strong>{Math.max(...replayMarkers.map(marker => marker.life))}/3</strong>
+        {t('Replay lives spent', 'Потрачено жизней на повтор')}
       </div> : null}
       <div className="statistics-chart-facts" aria-label={t('Party facts', 'Факты партии')}>
         <div data-testid="statistics-life-spent">

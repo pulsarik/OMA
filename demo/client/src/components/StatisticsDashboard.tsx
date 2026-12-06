@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { COMBINATION_RANKS, type CombinationCounts, type ReplayMarker, type WalletHistorySeries } from '../partyStatistics';
+import { COMBINATION_RANKS, type CombinationCounts, type PartyBoundaryMarker, type ReplayMarker, type WalletHistorySeries } from '../partyStatistics';
 import { playerSeriesStyle } from './playerSeriesStyles';
 import { FocusedWalletChart } from './FocusedWalletChart';
 
@@ -28,6 +28,7 @@ export type StatisticsDashboardProps = {
   completedHands: number;
   durationMinutes?: number;
   replayMarkers?: ReplayMarker[];
+  partyBoundaryMarkers?: PartyBoundaryMarker[];
   replayCode?: string;
   isReplay?: boolean;
   isFinal: boolean;
@@ -64,7 +65,7 @@ function Metric({ label, value, testId, percent, tone, help }: {
 }
 
 export function StatisticsDashboard({
-  metrics, walletHistory, currentPlayerId, completedHands, durationMinutes, replayMarkers, replayCode, isReplay, isFinal,
+  metrics, walletHistory, currentPlayerId, completedHands, durationMinutes, replayMarkers, partyBoundaryMarkers, replayCode, isReplay, isFinal,
   playerName, formatValue, t,
 }: StatisticsDashboardProps) {
   const [selection, setSelection] = useState(currentPlayerId);
@@ -142,7 +143,7 @@ export function StatisticsDashboard({
                 </div>
                 <FocusedWalletChart series={walletHistory} selectedPlayerId={player.id}
                   playerName={playerName} formatValue={formatValue} durationMinutes={durationMinutes}
-                  replayMarkers={replayMarkers} t={t} />
+                  replayMarkers={replayMarkers} partyBoundaryMarkers={partyBoundaryMarkers} t={t} />
               </> : <p className="statistics-empty" role="status">{t('Wallet history will appear after the first completed hand.', 'История кошелька появится после первой завершённой раздачи.')}</p>}
             </section>
 
