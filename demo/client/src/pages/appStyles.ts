@@ -29,16 +29,16 @@ export const APP_SHELL_STYLES = `
   .welcome-choice-heading p { margin: 4px 0 0; color: rgba(255,255,255,.76); font-size: 13px; line-height: 1.4; }
   .welcome-choice-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 
-  .wallet-history { margin-top: 14px; border: 1px solid #d7e5de; border-radius: 18px; background: linear-gradient(145deg, #fbfdfc 0%, #eef6f2 100%); padding: 16px; box-shadow: inset 0 1px #fff, 0 10px 28px #17382c0b; }
-  .wallet-history h3 { margin: 0 0 12px; font-size: clamp(18px, 2vw, 24px); letter-spacing: -.025em; }
-  .wallet-history-canvas { overflow-x: auto; border-radius: 14px; }
-  .wallet-history-canvas > svg { display: block; width: 100%; min-width: 620px; height: auto; color: #475569; font: 12px Inter, ui-sans-serif, system-ui, sans-serif; }
+  .wallet-history { margin-top: 14px; border: 1px solid #e3e8e5; border-radius: 16px; background: #fff; padding: 18px 18px 14px; box-shadow: 0 12px 36px #1f35290d; }
+  .wallet-history h3 { margin: 0 0 8px; font-size: clamp(18px, 2vw, 22px); font-weight: 780; letter-spacing: -.035em; color: #1f3028; }
+  .wallet-history-canvas { overflow-x: auto; border-radius: 12px; background: #fbfcfb; }
+  .wallet-history-canvas > svg { display: block; width: 100%; min-width: 620px; height: auto; color: #647067; font: 11px Inter, ui-sans-serif, system-ui, sans-serif; }
   .wallet-history-canvas > svg > text { font-variant-numeric: tabular-nums; }
-  .wallet-history .chart-plot { fill: #fff; stroke: #dfe9e4; stroke-width: 1; }
-  .wallet-history .chart-grid-y { stroke: #d5e0da; stroke-width: 1; stroke-dasharray: 3 5; }
-  .wallet-history .chart-grid-x { stroke: #e6ede9; stroke-width: 1; stroke-dasharray: 2 7; opacity: .58; }
-  .wallet-history .chart-line-halo { stroke: #fff; stroke-width: 8; opacity: .96; }
-  .wallet-history .chart-line { stroke-width: 4; }
+  .wallet-history .chart-plot { fill: #fff; stroke: #edf1ee; stroke-width: 1; }
+  .wallet-history .chart-grid-y { stroke: #edf1ee; stroke-width: 1; stroke-dasharray: 0; }
+  .wallet-history .chart-grid-x { stroke: #edf1ee; stroke-width: 1; stroke-dasharray: 0; opacity: .25; }
+  .wallet-history .chart-line-halo { stroke: #fff; stroke-width: 7; opacity: .92; }
+  .wallet-history .chart-line { stroke-width: 3.25; }
   .wallet-history .chart-axis-title { fill: #334155; font-weight: 800; letter-spacing: .02em; }
   .wallet-history .chart-party-boundary line { stroke: #64748b; stroke-width: 1.5; stroke-dasharray: 10 5; opacity: .72; }
   .wallet-history .chart-party-boundary rect { fill: #f1f5f9; stroke: #64748b; stroke-width: 1.25; }
@@ -48,8 +48,8 @@ export const APP_SHELL_STYLES = `
   .wallet-history .chart-replay-marker text { fill: #9a3412; font-size: 11px; font-weight: 900; }
   .wallet-replay-key { display: flex; align-items: center; justify-content: flex-end; gap: 5px; margin-top: 6px; color: #7c2d12; font-size: 12px; }
   .wallet-replay-key span { color: #dc2626; font-size: 16px; line-height: 1; }
-  .wallet-history-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-top: 12px; }
-  .wallet-history-facts > div { min-width: 0; display: grid; gap: 2px; padding: 12px 13px; border: 1px solid #dce7e1; border-radius: 12px; background: #ffffffc7; }
+  .wallet-history-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+  .wallet-history-facts > div { min-width: 0; display: grid; gap: 3px; padding: 10px 12px; border: 1px solid #edf1ee; border-radius: 10px; background: #fff; }
   .wallet-history-facts span { color: #64736b; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
   .wallet-history-facts strong { color: #203028; font-size: 20px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .wallet-history-facts small { color: #718078; font-size: 11px; overflow-wrap: anywhere; }

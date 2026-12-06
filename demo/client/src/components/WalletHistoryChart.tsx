@@ -1,39 +1,6 @@
 import React from 'react';
 import { niceWalletScale, type PartyBoundaryMarker, type ReplayMarker, type WalletHistorySeries } from '../partyStatistics';
-import { playerSeriesStyle, type PlayerSeriesStyle } from './playerSeriesStyles';
-
-// The dash and marker patterns make the series identifiable without relying on
-// colour alone. This also keeps overlapping lines legible on small screens.
-type SeriesStyle = PlayerSeriesStyle;
-
-function SeriesMarker({ x, y, style, title }: {
-  x: number;
-  y: number;
-  style: SeriesStyle;
-  title?: string;
-}) {
-  const common = { fill: style.color, stroke: '#fff', strokeWidth: 2 };
-  let shape: React.ReactNode;
-
-  switch (style.marker) {
-    case 'square':
-      shape = <rect x={x - 5} y={y - 5} width="10" height="10" rx="1" {...common} />;
-      break;
-    case 'diamond':
-      shape = <path d={`M ${x} ${y - 6} L ${x + 6} ${y} L ${x} ${y + 6} L ${x - 6} ${y} Z`} {...common} />;
-      break;
-    case 'triangle':
-      shape = <path d={`M ${x} ${y - 6} L ${x + 6} ${y + 5} L ${x - 6} ${y + 5} Z`} {...common} />;
-      break;
-    case 'triangle-down':
-      shape = <path d={`M ${x - 6} ${y - 5} L ${x + 6} ${y - 5} L ${x} ${y + 6} Z`} {...common} />;
-      break;
-    default:
-      shape = <circle cx={x} cy={y} r="5" {...common} />;
-  }
-
-  return <g>{title ? <title>{title}</title> : null}{shape}</g>;
-}
+import { playerSeriesStyle } from './playerSeriesStyles';
 
 type Props = {
   series: WalletHistorySeries[];
@@ -95,6 +62,10 @@ export function WalletHistoryChart({
     : roundedMinutes > 0 ? `${roundedMinutes} ${t('min', 'мин')}` : t('Not recorded', 'Нет данных');
   const peak = series.flatMap(item => item.points.map(point => ({ ...point, playerId: item.playerId })))
     .reduce((best, point) => point.wallet > best.wallet ? point : best);
+  const stepPath = (points: Array<{ handNumber: number; wallet: number }>) => points.reduce((path, point, index) => {
+    if (!index) return `M ${x(point.handNumber)} ${y(point.wallet)}`;
+    return `${path} H ${x(point.handNumber)} V ${y(point.wallet)}`;
+  }, '');
   const swings = series.flatMap(item => item.points.slice(1).map((point, index) => ({
     playerId: item.playerId,
     handNumber: point.handNumber,
@@ -138,9 +109,7 @@ export function WalletHistoryChart({
             if (item.points.length < 2) return null;
             const firstPoint = item.points[0];
             const lastPoint = item.points[item.points.length - 1];
-            const path = item.points.map((point, pointIndex) => (
-              `${pointIndex ? 'L' : 'M'} ${x(point.handNumber)} ${y(point.wallet)}`
-            )).join(' ');
+            const path = stepPath(item.points);
             const areaPath = `${path} L ${x(lastPoint.handNumber)} ${y(minWallet)} L ${x(firstPoint.handNumber)} ${y(minWallet)} Z`;
             return <path key={item.playerId} d={areaPath} fill={`url(#${gradientId}-${index})`} />;
           })}
@@ -163,9 +132,7 @@ export function WalletHistoryChart({
           ))}
           {series.map((item, index) => {
             const style = playerSeriesStyle(index);
-            const path = item.points.map((point, pointIndex) => (
-              `${pointIndex ? 'L' : 'M'} ${x(point.handNumber)} ${y(point.wallet)}`
-            )).join(' ');
+            const path = stepPath(item.points);
             return (
               <g key={item.playerId} data-testid={`wallet-series-${item.playerId}`}>
                 <path
@@ -185,14 +152,20 @@ export function WalletHistoryChart({
                   strokeLinejoin="round"
                   strokeLinecap="round"
                 />
-                {item.points.map((point) => (
-                  <SeriesMarker
+                {item.points.filter((point, pointIndex) => (
+                  pointIndex === 0 || pointIndex === item.points.length - 1 || point.wallet === peak.wallet
+                )).map((point) => (
+                  <circle
                     key={point.handNumber}
-                    x={x(point.handNumber)}
-                    y={y(point.wallet)}
-                    style={style}
-                    title={`${playerName(item.playerId)} - ${handLabel} ${point.handNumber} - ${walletLabel} ${formatValue(point.wallet)}`}
-                  />
+                    cx={x(point.handNumber)}
+                    cy={y(point.wallet)}
+                    r={point.handNumber === item.points[item.points.length - 1].handNumber ? 5 : 3.5}
+                    fill="#fff"
+                    stroke={style.color}
+                    strokeWidth="3"
+                  >
+                    <title>{`${playerName(item.playerId)} - ${handLabel} ${point.handNumber} - ${walletLabel} ${formatValue(point.wallet)}`}</title>
+                  </circle>
                 ))}
               </g>
             );
