@@ -41,6 +41,8 @@ export const APP_SHELL_STYLES = `
   .wallet-history .chart-line { stroke-width: 4; }
   .wallet-history .chart-axis-title { fill: #334155; font-weight: 800; letter-spacing: .02em; }
   .wallet-history .chart-party-boundary line { stroke: #64748b; stroke-width: 1.5; stroke-dasharray: 10 5; opacity: .72; }
+  .wallet-history .chart-party-boundary rect { fill: #f1f5f9; stroke: #64748b; stroke-width: 1.25; }
+  .wallet-history .chart-party-boundary text { fill: #475569; font-size: 8px; font-weight: 900; }
   .wallet-history .chart-replay-marker line { stroke: #c2410c; stroke-width: 2.5; stroke-dasharray: 6 4; opacity: .9; }
   .wallet-history .chart-replay-marker rect { fill: #fff7ed; stroke: #c2410c; stroke-width: 1.75; }
   .wallet-history .chart-replay-marker text { fill: #9a3412; font-size: 11px; font-weight: 900; }

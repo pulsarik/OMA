@@ -136,6 +136,7 @@ test('archive stack history includes human starting and settled stacks only', ()
   second.stage = 'showdown';
   second.replayOfHandId = first.id;
   second.replayCount = 1;
+  second.partyRestarted = true;
   second.players[0].stack = 950;
   second.players[0].folded = true;
   second.players[1].stack = 850;
@@ -152,6 +153,7 @@ test('archive stack history includes human starting and settled stacks only', ()
     completedHands: 2,
     durationMinutes: 0,
     replays: [{ handNumber: 2, life: 1 }],
+    partyBoundaries: [{ handNumber: 2 }],
     series: [{
       id: 'human-1',
       name: 'Alice',

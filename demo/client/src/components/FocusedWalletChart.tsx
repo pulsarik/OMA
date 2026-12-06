@@ -119,6 +119,8 @@ export function FocusedWalletChart({ series, selectedPlayerId, playerName, forma
           <g key={`party-${marker.handNumber}`} className="statistics-party-boundary" data-testid="statistics-party-boundary">
             <title>{t(`New party at hand ${marker.handNumber}`, `Новая партия в раздаче ${marker.handNumber}`)}</title>
             <line x1={x(marker.handNumber)} x2={x(marker.handNumber)} y1={top} y2={height - bottom} />
+            <rect x={x(marker.handNumber) - 23} y={top + 30} width="46" height="22" rx="11" />
+            <text x={x(marker.handNumber)} y={top + 45} textAnchor="middle">{t('NEW', 'НОВАЯ')}</text>
           </g>
         ))}
         {replayMarkers.filter(marker => marker.handNumber >= minHand && marker.handNumber <= maxHand).map(marker => (

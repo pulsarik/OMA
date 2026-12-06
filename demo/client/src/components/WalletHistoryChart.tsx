@@ -148,6 +148,8 @@ export function WalletHistoryChart({
             <g key={`party-${marker.handNumber}`} className="chart-party-boundary" data-testid="wallet-party-boundary">
               <title>{t(`New party at hand ${marker.handNumber}`, `Новая партия в раздаче ${marker.handNumber}`)}</title>
               <line x1={x(marker.handNumber)} x2={x(marker.handNumber)} y1={margin.top} y2={height - margin.bottom} />
+              <rect x={x(marker.handNumber) - 23} y={margin.top + 30} width="46" height="22" rx="11" />
+              <text x={x(marker.handNumber)} y={margin.top + 45} textAnchor="middle">{t('NEW', 'НОВАЯ')}</text>
             </g>
           ))}
           {replayMarkers.filter(marker => marker.handNumber >= minHand && marker.handNumber <= maxHand).map(marker => (

@@ -80,6 +80,7 @@ test('statistics opens the archive and its game replay code starts a bot replay'
       completedHands: 3,
       durationMinutes: 30,
       replays: [{ handNumber: 2, life: 1 }],
+      partyBoundaries: [{ handNumber: 2 }],
       series: [{
         id: 'human-1', name: 'Alice',
         points: [
@@ -226,6 +227,7 @@ test('statistics opens the archive and its game replay code starts a bot replay'
   await expect(page.getByTestId('wallet-life-spent')).toContainText('Life spent · active time');
   await expect(page.getByTestId('wallet-life-spent')).toContainText('30 min');
   await expect(page.getByTestId('replay-life-1')).toBeVisible();
+  await expect(page.getByTestId('wallet-party-boundary')).toBeVisible();
   await expect(page.getByTestId('wallet-history-chart')).toContainText('Replay lives spent');
   await expect(page.getByTestId('wallet-history-chart')).not.toContainText('1/3');
   await expect(page.getByText('Stack after each completed hand (3).')).toBeVisible();
