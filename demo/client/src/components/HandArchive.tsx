@@ -230,7 +230,6 @@ export function HandArchive({ language, apiUrl, onBack, onReplay }: Props) {
                 <td>{percent(lowMean)}</td>
                 <td>{average(summary.lowWins).toFixed(1)}</td>
                 {combinationKeys.map(key => <td key={key}>
-                  <div>{combinationFrequency(summary.combinations[key], totalCombinations)}</div>
                   <CombinationFrequency
                     count={summary.combinations[key]}
                     total={totalCombinations}

@@ -54,8 +54,7 @@ test('archive requests only the selected page and retries a failed page', async 
     await expect(summary.locator('td').nth(4)).toHaveText('2.0');
     await expect(summary.locator('td').nth(5)).toHaveText('28.6%');
     await expect(summary.locator('td').nth(6)).toHaveText('0.1');
-    await expect(summary.locator('td').nth(14).locator('div')).toHaveText('28.57%');
-    await expect(summary.locator('td').nth(14).getByRole('button')).toContainText('28.571%');
+    await expect(summary.locator('td').nth(14).getByRole('button')).toHaveText('28.57%');
   };
   await assertSummary();
   expect(requested).toEqual([1]);
@@ -203,14 +202,14 @@ test('statistics opens the archive and its game replay code starts a bot replay'
   await expect(rows.nth(0).locator('td').nth(6)).toHaveText('0.5');
   await expect(rows.nth(0).locator('td').nth(5)).toHaveText('25.0%');
   const pairFrequency = rows.nth(0).locator('td').nth(14).getByRole('button');
-  await expect(pairFrequency).toHaveText('66.667%');
+  await expect(pairFrequency).toHaveText('66.67%');
   await pairFrequency.focus();
   await expect(page.getByRole('tooltip')).toContainText('Pair: 2 of 3 player combinations');
   await expect(page.getByRole('tooltip')).toContainText('1,000,000 random Omaha deals');
   await pairFrequency.press('Escape');
   await expect(page.getByRole('tooltip')).toHaveCount(0);
   const straightFlushFrequency = rows.nth(0).locator('td').nth(7).getByRole('button');
-  await expect(straightFlushFrequency).toHaveText('0.000%');
+  await expect(straightFlushFrequency).toHaveText('0.00%');
   await straightFlushFrequency.click();
   await expect(page.getByRole('tooltip')).toContainText('royal flush is included in straight flush');
   await straightFlushFrequency.press('Escape');
