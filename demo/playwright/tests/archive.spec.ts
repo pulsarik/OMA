@@ -203,6 +203,8 @@ test('statistics opens the archive and its game replay code starts a bot replay'
   await expect(rows.nth(0).locator('td').nth(5)).toHaveText('25.0%');
   const pairFrequency = rows.nth(0).locator('td').nth(14).getByRole('button');
   await expect(pairFrequency).toHaveText('66.67%');
+  await expect(pairFrequency).not.toHaveAttribute('aria-label');
+  await expect(pairFrequency).toHaveAttribute('aria-describedby');
   await pairFrequency.focus();
   await expect(page.getByRole('tooltip')).toContainText('Pair: 2 of 3 player combinations');
   await expect(page.getByRole('tooltip')).toContainText('1,000,000 random Omaha deals');

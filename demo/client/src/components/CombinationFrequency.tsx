@@ -27,8 +27,7 @@ export function CombinationFrequency({ count, total, expected, label, language }
   return <>
     <button
       type="button"
-      aria-label={description}
-      aria-describedby={position ? id : undefined}
+      aria-describedby={id}
       onMouseEnter={event => show(event.currentTarget)}
       onMouseLeave={() => setPosition(null)}
       onFocus={event => show(event.currentTarget)}
@@ -37,6 +36,12 @@ export function CombinationFrequency({ count, total, expected, label, language }
       onKeyDown={event => { if (event.key === 'Escape') setPosition(null); }}
       style={{ border: 0, background: 'transparent', color: '#475569', cursor: 'help', font: 'inherit', fontSize: 11, whiteSpace: 'nowrap', padding: '4px 2px' }}
     >{display(actual)}%</button>
-    {position ? <span id={id} role="tooltip" style={{ position: 'fixed', ...position, width: 300, maxWidth: 'calc(100vw - 32px)', padding: 12, borderRadius: 8, background: '#172a23', color: '#fff', fontSize: 12, fontWeight: 400, textAlign: 'left', zIndex: 1000, boxShadow: '0 4px 18px #0003', pointerEvents: 'none' }}>{description}</span> : null}
+    <span
+      id={id}
+      role={position ? 'tooltip' : undefined}
+      style={position
+        ? { position: 'fixed', ...position, width: 300, maxWidth: 'calc(100vw - 32px)', padding: 12, borderRadius: 8, background: '#172a23', color: '#fff', fontSize: 12, fontWeight: 400, textAlign: 'left', zIndex: 1000, boxShadow: '0 4px 18px #0003', pointerEvents: 'none' }
+        : { position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0, 0, 0, 0)', whiteSpace: 'nowrap', border: 0 }}
+    >{description}</span>
   </>;
 }
