@@ -10,6 +10,7 @@ test('remembers the host name in the next create-table form', async ({ page }) =
   await expect(page).toHaveURL(/\/lobby\/[^/?]+$/);
 
   await page.goto('/');
+  await page.getByRole('button', { name: 'Stay in the lobby' }).click();
   await page.getByRole('button', { name: 'Play with friends' }).click();
   await page.getByRole('button', { name: 'Create your own table' }).click();
   await expect(page.getByLabel('Your name')).toHaveValue('Cookie Player');
@@ -37,6 +38,12 @@ test('shows last-table recovery only when the saved participant can still rejoin
   const lobbyUrl = page.url();
 
   await page.goto('/');
+  const resumeDialog = page.getByRole('dialog', { name: 'Your game is still in progress' });
+  await expect(resumeDialog).toBeVisible();
+  await expect(resumeDialog).toContainText('Your seat is saved');
+  await resumeDialog.getByRole('button', { name: 'Stay in the lobby' }).click();
+  await expect(resumeDialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Return to your last table' })).toBeVisible();
   await page.getByRole('button', { name: 'Return to your last table' }).click();
   await expect(page).toHaveURL(lobbyUrl);
   await expect(page.getByTestId('lobby-host-members')).toContainText('Returning host');

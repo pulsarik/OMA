@@ -5,6 +5,7 @@ import { SharedHandResult, type SharedComparison } from '../components/SharedHan
 import { callAction, isAllInWager } from '../callAction';
 import { findTournamentWinner } from '../tournamentStatus';
 import { HomeChoices } from '../components/HomeChoices';
+import { ResumeGameDialog } from '../components/ResumeGameDialog';
 import { CompactGameNavigation } from '../components/CompactGameNavigation';
 import { useCommentary } from '../commentary/useCommentary';
 import { AI_COMMENTATOR_ENABLED } from '../commentary/feature';
@@ -5788,6 +5789,8 @@ function WelcomePage() {
   const [homeTab, setHomeTab] = useState<'lobby' | 'about'>(!publicGuide && homeParams.get('view') === 'about' ? 'about' : 'lobby');
   const [lastLobbyId] = useState(() => window.localStorage.getItem(LAST_LOBBY_STORAGE_KEY));
   const [canResumeLastLobby, setCanResumeLastLobby] = useState(false);
+  const [showResumePrompt, setShowResumePrompt] = useState(false);
+  const resumePromptDismissedRef = useRef(false);
   const [hostName, setHostName] = useState(storedPlayerName);
   const language = storedLanguage();
   const [seats, setSeats] = useState(4);
@@ -5854,6 +5857,7 @@ function WelcomePage() {
       }
       if (message.type === 'lobby_resume_status' && message.data.lobbyId === lastLobbyId) {
         setCanResumeLastLobby(message.data.available);
+        setShowResumePrompt(message.data.available && !resumePromptDismissedRef.current);
         if (!message.data.available) window.localStorage.removeItem(LAST_LOBBY_STORAGE_KEY);
       }
       if (message.type === 'lobby_found') {
@@ -6050,7 +6054,7 @@ function WelcomePage() {
             if (target === 'archive') { setView('archive'); return; }
             setMode(target); setView(target === 'bots' ? 'create' : 'join');
           }}>
-            {lastLobbyId && canResumeLastLobby ? (
+            {lastLobbyId && canResumeLastLobby && !showResumePrompt ? (
               <button
                 onClick={() => { window.location.href = `/lobby/${encodeURIComponent(lastLobbyId)}`; }}
                 style={{ ...primaryButton, gridColumn: '1 / -1', justifySelf: 'start' }}
@@ -6059,6 +6063,17 @@ function WelcomePage() {
               </button>
             ) : null}
           </HomeChoices>
+        ) : null}
+
+        {lastLobbyId && showResumePrompt ? (
+          <ResumeGameDialog
+            language={language}
+            onResume={() => { window.location.href = `/lobby/${encodeURIComponent(lastLobbyId)}`; }}
+            onDismiss={() => {
+              resumePromptDismissedRef.current = true;
+              setShowResumePrompt(false);
+            }}
+          />
         ) : null}
 
         {!publicGuide && homeTab === 'lobby' && view === 'choice' ? <HomeBenefits language={language} /> : null}
