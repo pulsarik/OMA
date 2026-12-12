@@ -39,6 +39,8 @@ for (const width of [320, 390, 1280]) {
     await expect(caption).toHaveText(expectedCaption);
     await expect(caption).not.toHaveAttribute('title');
     await expect(page.getByTestId('mt-seat-P6').locator('.mt-return')).toHaveText('Won 160');
+    await expect(page.getByTestId('mt-hand-P6')).toHaveClass(/mt-hand--uncontested/);
+    await expect(page.getByTestId('mt-hand-P6')).not.toHaveClass(/mt-hand--high|mt-hand--low/);
     await expect(page.getByTestId('mt-seat-P6')).toContainText('LOW · 5-4-3-2-1');
     expect(await caption.evaluate(element => {
       const caption = element.getBoundingClientRect();
@@ -55,6 +57,7 @@ for (const width of [320, 390, 1280]) {
     mock.update(state);
     await expect(caption).toHaveText(expectedCaption);
     await expect(page.getByTestId('mt-seat-P6').locator('.mt-return')).toHaveText('Won 160');
+    await expect(page.getByTestId('mt-hand-P6')).toHaveClass(/mt-hand--uncontested/);
     await page.getByRole('button', { name: 'Pot 160', exact: true }).click();
     const pot = page.getByRole('dialog').locator('.mt-pot-detail');
     await expect(pot).toContainText('Won without showdown: Ольга');

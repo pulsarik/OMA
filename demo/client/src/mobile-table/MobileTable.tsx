@@ -16,6 +16,11 @@ function PlayerSeat({ seat, player, language, hero = false, dealerId, seconds, c
   const result = showdown ? player.result?.players.find(p => p.id === seat.id) : undefined;
   const winsHigh = !seat.folded && (payout?.high ?? 0) > 0;
   const winsLow = !seat.folded && (payout?.low ?? 0) > 0;
+  const winsUncontested = !seat.folded && Boolean(summary?.sidePots.some(pot => {
+    if (pot.uncontestedWinnerId !== seat.id) return false;
+    const net = pot.players.find(p => p.id === seat.id)?.net;
+    return net === undefined ? (payout?.uncontested ?? 0) > 0 : net > 0;
+  }));
   const isTurn = !showdown && player.currentPlayerId === seat.id;
   const total = player.partyTotals.find(p => p.id === seat.id)?.total;
   const eliminated = total !== undefined && total <= 0;
@@ -47,7 +52,7 @@ function PlayerSeat({ seat, player, language, hero = false, dealerId, seconds, c
       {offline ? <span className="mt-offline">{t('Offline', 'Нет связи')}</span> : null}
       {eliminated ? <span>OUT</span> : !showdown && seat.stack === 0 && !seat.folded ? <span>{t('ALL-IN', 'ОЛЛ-ИН')}</span> : null}
     </div>
-    <div className={`mt-hand${winsHigh ? ' mt-hand--high' : ''}${winsLow ? ' mt-hand--low' : ''}`} data-testid={`mt-hand-${seat.id}`}>
+    <div className={`mt-hand${winsHigh ? ' mt-hand--high' : ''}${winsLow ? ' mt-hand--low' : ''}${winsUncontested && !winsHigh && !winsLow ? ' mt-hand--uncontested' : ''}`} data-testid={`mt-hand-${seat.id}`}>
       <div className="mt-hand-cards">
         <Cards cards={cards} count={seat.cardCount || 4} language={language} />
         {compact ? <span className="mt-hand-positions">{positions}</span> : null}

@@ -58,6 +58,7 @@ body:has(.mt-page) { margin: 0; background: #041911; }
 .mt-hand { position: relative; border: 1px solid transparent; border-radius: 5px; padding: 2px; }
 .mt-hand--high { border-color: #b85a54; }
 .mt-hand--low { border-color: #5b8eb5; }
+.mt-hand--uncontested { border-color: #d2b372; box-shadow: 0 0 10px #d2b37255; }
 .mt-hand--high.mt-hand--low { border-color: transparent; background: linear-gradient(#10432f, #10432f) padding-box, linear-gradient(90deg, #b85a54 0 50%, #5b8eb5 50%) border-box; }
 .mt-seat--folded .mt-seat-name { color: #aab9ad; }
 .mt-seat--folded .mt-cards { opacity: .65; }
